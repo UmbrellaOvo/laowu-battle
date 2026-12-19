@@ -2,6 +2,15 @@
 
 Unity 2022.3（C#）实现的 **3D 色块/多边形风格** 多人竞技 PVP：玩家基米混入 10–20 倍数量的 AI 基米，在一张 88×52 的「魔幻老吴镇」里遵守「守则」，最后一名存活玩家获胜，10 分钟强制平局。支持 Windows 与 Android 局域网联机互通。全部模型为运行时程序化色块多边形（顶点色着色器，无贴图）；音效为程序化合成。
 
+## 下载与联机
+
+- 仓库：<https://github.com/UmbrellaOvo/laowu-battle>
+- 直接玩（Releases）：<https://github.com/UmbrellaOvo/laowu-battle/releases/tag/v1.0.0>
+  - `LaoWu-Windows-Friends.zip`：Windows 10/11 64 位，解压后运行 `LaoWu.exe`
+  - `LaoWu-Android.apk`：Android arm64（允许未知来源安装，横屏 + 触屏按钮）
+  - `LaoWu-Promo-10s.mp4` / `LaoWu-Cover.jpg`：10 秒宣传片与封面
+- 联机：同一 Wi-Fi 下，一方「正式模式 → 创建房间」，另一方「加入房间」会自动扫描到房间（每 2.5 秒刷新，也可手输 IP:47777）；不在同一网络可用 Radmin VPN / Tailscale / ZeroTier 组虚拟局域网。
+
 ## 数值口径
 
 - **生命 10（只取整数）**：HUD 用 **5 颗心**显示（每颗 2 点，奇数血显示为半颗心），不显示数字。所有伤害/治疗都取整：基础爪击 2、重击 4、被凝视加成 2×1.5=3、脊背龙模式 2×1.5=3、磨爪加成 2×1.5=3、行驶中的车撞到 −2、铃铛没接住 2、看门猫碗 +3、自动售货机 +2。**主动攻击别人不会再反伤自己**。
