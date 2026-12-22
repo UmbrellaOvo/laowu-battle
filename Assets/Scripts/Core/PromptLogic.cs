@@ -11,7 +11,8 @@ namespace LaoWu.Core
         PassBell = 4,
         ExitBox = 5,
         LeavePerch = 6,
-        RemoveBag = 7
+        RemoveBag = 7,
+        CarryProp = 8
     }
 
     public struct PromptInfo
@@ -128,6 +129,23 @@ namespace LaoWu.Core
                 return info;
             }
 
+            // 5b) Carrying a mouth prop
+            if (human.Carry == CarryKind.Prop)
+            {
+                Prop cp = human.CarryPropId >= 0 && human.CarryPropId < view.Props.Count ? view.Props[human.CarryPropId] : null;
+                info.Kind = PromptKind.CarryProp;
+                info.Action = CarriedAction(cp, human);
+                info.Detail = "攻击=使用 · 互动=放下";
+                info.WorldPos = human.Pos;
+                info.GroundPos = human.Pos;
+                info.Height = 1.35f;
+                info.Radius = 0.4f;
+                info.PropId = cp != null ? cp.Id : -1;
+                info.PropType = cp != null ? cp.Type : PropType.Bell;
+                info.Highlight = false;
+                return info;
+            }
+
             // 6) Nearest interactable prop
             Prop best = null;
             float bestScore = float.MaxValue;
@@ -208,6 +226,25 @@ namespace LaoWu.Core
             return best;
         }
 
+        public static string CarriedAction(Prop p, Cat human)
+        {
+            if (p == null) return "叼着道具";
+            switch (p.Type)
+            {
+                case PropType.WaterGun: return "水枪射击（耐久 " + (int)p.Hp + "/6）";
+                case PropType.Balloon: return "把气球系在身上（挡一次伤害）";
+                case PropType.Firecracker: return p.On ? "扔出点燃的炸药！" : "点燃引线（之后可再按攻击扔出）";
+                case PropType.InvisibilityCloak: return "给面前的猫 / 自己披上隐身衣（10 秒）";
+                case PropType.BananaPeel: return "扔出香蕉皮";
+                case PropType.ClothStrip: return "扔出布条";
+                case PropType.BouncyGlue: return "把面前道具变成永久弹力道具";
+                case PropType.LongKnife: return "按住攻击旋转挥砍（持续耗体力）";
+                case PropType.Radar: return "雷达探测中（光圈仅自己可见）";
+                case PropType.Skateboard: return "踩上滑板（x2 速度与惯性）";
+                default: return "使用道具";
+            }
+        }
+
         public static string PromptAction(Prop p)
         {
             switch (p.Type)
@@ -227,11 +264,28 @@ namespace LaoWu.Core
                 case PropType.TrashCan: return "翻垃圾桶";
                 case PropType.Rocket: return "发射火箭（召唤陨石）";
                 case PropType.Frisbee: return "扔飞盘";
-                case PropType.WaterGun: return "滋水枪（耐久 " + (int)p.Hp + "/6）";
-                case PropType.Balloon: return "放飞气球（引开基米）";
+                case PropType.WaterGun: return "叼起水枪（耐久 " + (int)p.Hp + "/6）";
+                case PropType.Balloon: return "叼起气球";
                 case PropType.MysteryButton: return "有一个按钮，按下去会怎么样呢";
                 case PropType.Firecracker: return "点燃鞭炮箱（1.5 秒后爆炸，快跑！）";
                 case PropType.ShockBox: return "拍一下电箱（电击附近的其他猫）";
+                case PropType.Portal: return "钻进传送门（传到另一扇门）";
+                case PropType.Trampoline: return "跳上蹦床（朝面前弹飞 4.5 米）";
+                case PropType.Cannon: return "钻进大炮（朝面前轰到 8 米外）";
+                case PropType.BlackHole: return "启动黑洞（把大家吸过来再喷飞）";
+                case PropType.RainCloud: return "召唤雷雨云（淋湿减速+最后落雷）";
+                case PropType.GiantFan: return "打开巨型风扇（吹飞前方的基米）";
+                case PropType.CatnipBomb: return "引爆猫薄荷炸弹（附近全场嗨 5 秒）";
+                case PropType.YarnBall: return "推巨型毛线球（保龄球！）";
+                case PropType.Ufo: return "呼叫飞碟（吸走最近的一只基米）";
+                case PropType.InvisibilityCloak: return "叼起隐身衣（给自己或别的猫隐身）";
+                case PropType.BananaPeel: return "叼起香蕉皮（会蹦的滑倒陷阱）";
+                case PropType.ClothStrip: return "叼起布条（黏头强制舔毛）";
+                case PropType.BouncyGlue: return "叼起弹力胶（把道具变永久弹力）";
+                case PropType.LongKnife: return "叼起长刀（按住攻击旋转挥砍）";
+                case PropType.Radar: return "叼起雷达（感应最近的真人）";
+                case PropType.Skateboard: return "叼起滑板（x2 速度与惯性）";
+                case PropType.GlassBottle: return "碰倒玻璃瓶（哐当）";
                 default: return "互动";
             }
         }
@@ -260,6 +314,23 @@ namespace LaoWu.Core
                 case PropType.MysteryButton: return 1.0f;
                 case PropType.Firecracker: return 1.05f;
                 case PropType.ShockBox: return 1.55f;
+                case PropType.Portal: return 1.9f;
+                case PropType.Trampoline: return 0.95f;
+                case PropType.Cannon: return 1.7f;
+                case PropType.BlackHole: return 1.3f;
+                case PropType.RainCloud: return 3.1f;
+                case PropType.GiantFan: return 2.1f;
+                case PropType.CatnipBomb: return 1.35f;
+                case PropType.YarnBall: return 1.45f;
+                case PropType.Ufo: return 2.5f;
+                case PropType.InvisibilityCloak: return 0.9f;
+                case PropType.BananaPeel: return 0.7f;
+                case PropType.ClothStrip: return 0.75f;
+                case PropType.BouncyGlue: return 0.8f;
+                case PropType.LongKnife: return 1.05f;
+                case PropType.Radar: return 0.85f;
+                case PropType.Skateboard: return 0.75f;
+                case PropType.GlassBottle: return 0.95f;
                 default: return 1.2f;
             }
         }

@@ -29,6 +29,12 @@ namespace LaoWu.Core
         Vec2 MeteorPos { get; }            // incoming / last meteor impact position
         float MeteorTimer { get; }         // > 0 while a meteor is falling (seconds to impact)
         float MeteorFxTimer { get; }       // > 0 right after impact (explosion flash countdown)
+        MapEventKind MapEvent { get; }     // large-scale event (train / tornado)
+        Vec2 MapEventPos { get; }          // event position (train center / tornado center)
+        Vec2 MapEventTarget { get; }       // event target (train end point)
+        float MapEventTimer { get; }       // event total remaining time
+        float MapEventWarn { get; }        // > 0 during the warning phase
+        ulong BuildingDownMask { get; }    // bit i = Arena.Buildings[i] was smashed by the train
         int RuleTabooCatId { get; }
         float RuleTimeLeft { get; }
         float RuleDuration { get; }

@@ -39,9 +39,10 @@ namespace LaoWu.Core
         public float SprintDrainPerSec = 1.4f;
         public float StaminaRegenIdle = 1.0f;
         public float StaminaRegenGroomFactor = 2.0f; // grooming recovers x2
-        public float ChewDuration = 10.0f;     // 10s of idle chewing per +1 HP (self progress bar in HUD)
-        public float ChewStaminaCost = 2.0f;
+        public float ChewDuration = 5.0f;      // 5s of idle chewing per +1 HP (self progress bar in HUD)
+        public float ChewStaminaCost = 6.66f;
         public float ChewHeal = 1f;
+        public float GroomHoldThreshold = 0.35f; // hold G this long to chew gum for healing; short tap G grooms/naps
 
         // Heavy attack (dash-class, 3x walk speed)
         public float HeavyDamage = 4f;
@@ -104,7 +105,7 @@ namespace LaoWu.Core
         public float FirstRuleDelay = 8f;
         public float RuleInterval = 11f;
         public float RulePrepTime = 5f;        // 5s preparation warning before a rule becomes active
-        public float ProtestDuration = 5f;     // violating a rule: nearby AI gather around and protest (no attack / no forced penalty)
+        public float ProtestDuration = 12f;    // violating a rule: nearby AI follow/protest the violator much longer
         public float GroomReactionWindow = 4.0f;
         public float GroomDuration = 1.2f;
         public float QuietTimeDuration = 5f;
@@ -112,7 +113,7 @@ namespace LaoWu.Core
         public float PeaceTimeDuration = 5f;
         public float RestrictedZoneDuration = 6f;
         public float RestrictedZoneRadius = 3.6f;
-        public float ViolationGazeRadius = 12f;
+        public float ViolationGazeRadius = 14f;
         public float GazeDuration = 2.2f;
         public float MarkedDuration = 8f;
         public float TabooDuration = 7f;
@@ -248,7 +249,7 @@ namespace LaoWu.Core
         public float FrisbeeThrowRange = 6.0f;
         public float FrisbeeFlightTime = 0.55f;
         public float WaterGunUses = 6f;
-        public float WaterGunRange = 4.6f;
+        public float WaterGunRange = 5.5f;
         public float WaterGunHalfAngleCos = 0.5f;
         public float WaterGunPush = 3.0f;
         public float WaterGunStartle = 0.45f;
@@ -270,6 +271,160 @@ namespace LaoWu.Core
         public float ShockKnockback = 3f;
         public float ShockStun = 0.5f;
         public float ShockRespawn = 10f;
+
+        // M17 zany contraptions
+        public float PortalCooldown = 2f;
+        public float TrampolineDistance = 5f;
+        public float TrampolineStartle = 0.3f;
+        public float TrampolineCooldown = 1.2f;
+        public float CannonDistance = 8f;
+        public float CannonStartle = 0.5f;
+        public float CannonCooldown = 1.5f;
+        public float BlackHoleRadius = 8f;
+        public float BlackHolePullSpeed = 4.2f;
+        public float BlackHoleDuration = 1.5f;
+        public float BlackHoleBurstRadius = 3.5f;
+        public float BlackHoleBurstDamage = 1f;
+        public float BlackHoleBurstKnockback = 6f;
+        public float BlackHoleCooldown = 15f;
+        public float RainCloudRadius = 4.5f;
+        public float RainCloudDuration = 4f;
+        public float RainCloudLightningDamage = 2f;
+        public float RainCloudRespawn = 12f;
+        public float GiantFanRange = 6f;
+        public float GiantFanHalfAngleCos = 0.4f;
+        public float GiantFanPush = 6f;
+        public float GiantFanStartle = 0.45f;
+        public float GiantFanCooldown = 1.5f;
+        public float CatnipBombRadius = 5f;
+        public float CatnipBombDuration = 5f;
+        public float CatnipBombRespawn = 12f;
+        public float YarnBallRange = 8f;
+        public float YarnBallHalfWidth = 1.1f;
+        public float YarnBallDamage = 2f;
+        public float YarnBallKnockback = 5f;
+        public float YarnBallCooldown = 2.5f;
+        public float UfoRange = 9f;
+        public float UfoCooldown = 10f;
+        public float UfoStartle = 0.5f;
+
+        // M20 carry / throw / reworked items
+        public float InvisibilityDuration = 10f;
+        public float InvisibilityTargetRange = 2.2f;
+        public float InvisibilityRespawn = 30f;
+        public float BananaHp = 2f;
+        public float BananaThrowRange = 5f;
+        public float BananaFlightTime = 0.45f;
+        public float BananaBounceRadius = 2.5f;
+        public float BananaBounceSpeed = 1.8f;
+        public float BananaSlipRadius = 0.6f;
+        public float BananaSlideSpeedFactor = 10f;
+        public float BananaRespawn = 18f;
+        public float ClothThrowRange = 6f;
+        public float ClothFlightTime = 0.45f;
+        public float ClothDuration = 20f;
+        public float ClothGroomInterval = 4f;
+        public float ClothForcedGroomTime = 1f;
+        public float ClothFirstGroomDelay = 1.5f;
+        public float ClothRespawn = 25f;
+        public float WaterGunDamage = 1f;
+        public float WaterGunHalfWidth = 0.6f;
+        public float WaterGunCooldown = 0.4f;
+        public float FirecrackerThrowRange = 5f;
+        public float FirecrackerThrowFlight = 0.5f;
+        public float BouncyThrowMin = 4f;
+        public float BouncyThrowMax = 6f;
+        public float BouncyThrowFlight = 0.55f;
+        public float BouncyGlueRange = 2.5f;
+        public float BouncyGlueFlight = 0.35f;
+        public float BouncyGlueRespawn = 25f;
+        public float BlackHoleSuctionDuration = 8f;
+        public float BlackHolePullMin = 0.8f;
+        public float BlackHolePullMax = 5.5f;
+        public float BlackHoleSpawnChance = 0.4f;
+        public float TrampolineAirTime = 1.5f;
+        public float TrampolineAirHeight = 3.2f;
+        public float TrampolineAirDistance = 5f;
+        public float TrampolineRespawn = 12f;
+        public float TrampolineVisionFactor = 1.6f;
+        public float GiantRatMaxHp = 30f;
+        public float KnifeSpinRadius = 2.0f;
+        public float KnifeSpinDamage = 2f;
+        public float KnifeSpinPeriod = 0.5f;
+        public float KnifeStaminaDrain = 2.5f;
+        public float KnifeMoveFactor = 0.5f;
+        public float KnifeRespawn = 30f;
+        public float RadarRange = 30f;
+        public float SkateSpeedFactor = 2f;
+        public float SkateSteerRate = 2.0f;
+        public float SkateMomentumCap = 1.25f;
+        public float SkateDurability = 8f;
+        public float SkateDrainPerSec = 1f;
+        public float SkateJamDamage = 1f;
+        public float SkateRespawn = 20f;
+        public float SkateMagnetRange = 3.0f;
+        public int RuleViolationPenalty = 1; // 0 cancel rules, 1 default protest, 2 attacked, 3 flash
+        public float ViolationAttackDuration = 10f;
+        public float ViolationFlashDuration = 10f;
+        public float GlassBottleRespawn = 25f;
+
+        // M19 weird rules, ocean feast and relocating props
+        public float RhythmBeatInterval = 0.55f;
+        public int RhythmNotes = 10;
+        public float RhythmHitWindow = 0.19f;
+        public float RhythmPassRatio = 0.8f;
+        public float BouncyRuleDuration = 8f;
+        public int BouncyPropCount = 10;
+        public float BouncyLaunchDistance = 5f;
+        public float BouncyStartle = 0.4f;
+        public float IceDuration = 12f;
+        public float IceRadius = 6.5f;
+        public float IceSteerRate = 2.2f;
+        public float IceMomentumCap = 1.3f;
+        public float FishFeastSpeed = 2.3f;
+        public float FishFeastCarryTime = 1.6f;
+        public float FishFeastThrowDistance = 3.5f;
+        public float FishFeastThrowSpeed = 14f;
+        public float FishFeastLifetime = 26f;
+        public int FishFeastCount = 12;
+
+        // Match settings (menu): AI aggression / time flow / map events
+        public int AiAggressionMode = 2;   // 0 none, 1 passive only, 2 default, 3 strong
+        public int TimeFlowMode = 0;       // 0 default, 1 x1.5, 2 frozen day, 3 hold midnight
+        public int MapEventMode = 0;       // 0 default (late-game), 1 more dangerous, -1 disabled (tests)
+        public bool RandomProps = true;    // each match spawns a random subset of the 164 layout props
+        public float PropKeepChance = 0.10f;
+
+        // Late-game large-scale map events
+        public float TrainSpeed = 44f;
+        public float TrainWarnTime = 2.8f;
+        public float TrainLength = 12f;
+        public float TrainHalfWidth = 1.9f;
+        public float TrainDamage = 4f;
+        public int TrainWreckCars = 4;
+        public float GiantRatSpeed = 3.9f;
+        public float GiantRatRadius = 0.95f;
+        public float GiantRatLifetime = 26f;
+        public float TornadoRadius = 8f;
+        public float TornadoDuration = 12f;
+        public float TornadoSpeed = 2.0f;
+        public float TornadoWarn = 1.6f;
+        public int MeteorShowerCount = 6;
+        public float MeteorShowerWarn = 1.3f;
+
+        public float EffectiveAiAttackChance()
+        {
+            if (AiAggressionMode <= 1) return 0f;
+            if (AiAggressionMode >= 3) return AiAttackChance * 4.5f;
+            return AiAttackChance;
+        }
+
+        public float EffectiveAiAggressiveShare()
+        {
+            if (AiAggressionMode <= 1) return 0f;
+            if (AiAggressionMode >= 3) return System.Math.Min(0.4f, AiAggressiveShare * 3f);
+            return AiAggressiveShare;
+        }
 
         // Multi-dimensional scoring (hiding / exploration / rules / items / combat)
         public float HideScorePerSecond = 0.6f;

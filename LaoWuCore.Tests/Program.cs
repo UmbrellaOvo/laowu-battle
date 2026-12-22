@@ -42,6 +42,10 @@ namespace LaoWu.Tests
             M13Tests.RunAll(Run);
             M15Tests.RunAll(Run);
             M16Tests.RunAll(Run);
+            M17Tests.RunAll(Run);
+            M18Tests.RunAll(Run);
+            M19Tests.RunAll(Run);
+            M20Tests.RunAll(Run);
             NetTests.RunAll(Run);
 
             Console.WriteLine("== " + _passed + " passed, " + _failed + " failed ==");
@@ -81,6 +85,7 @@ namespace LaoWu.Tests
         {
             return new MatchConfig
             {
+                RandomProps = false, MapEventMode = -1,
                 HumanPlayers = humans,
                 AiCount = ai,
                 AutoAiCount = false,
@@ -178,7 +183,7 @@ namespace LaoWu.Tests
             Check(humans == 1 && ais == 12, "human/ai counts");
             Check(sim.FindHuman(0) != null, "find human 0");
 
-            var auto = new MatchConfig { HumanPlayers = 4, AutoAiCount = true, AiMultiplier = 12f, MaxCats = 120 };
+            var auto = new MatchConfig { RandomProps = false, MapEventMode = -1, HumanPlayers = 4, AutoAiCount = true, AiMultiplier = 12f, MaxCats = 120 };
             Check(auto.ResolveAiCount() == 48, "4 players x12 -> 48, got " + auto.ResolveAiCount());
             auto.AiMultiplier = 10f;
             Check(auto.ResolveAiCount() == 40, "4 players x10 -> 40");
@@ -187,7 +192,7 @@ namespace LaoWu.Tests
             auto.HumanPlayers = 8;
             Check(auto.ResolveAiCount() == 112, "8 players clamped to 120 total, got " + auto.ResolveAiCount());
 
-            var big = new Simulation(new MatchConfig { HumanPlayers = 8, AutoAiCount = true, AiMultiplier = 20f });
+            var big = new Simulation(new MatchConfig { RandomProps = false, MapEventMode = -1, HumanPlayers = 8, AutoAiCount = true, AiMultiplier = 20f });
             Check(big.Cats.Count == 160, "hard cap 160 cats, got " + big.Cats.Count);
         }
 
@@ -345,9 +350,10 @@ namespace LaoWu.Tests
             sim.DebugForceRule(RuleType.Grooming);
             sim.SetHumanInput(0, new InputCommand { Groom = true });
             sim.Step();
-            Check(human.State == CatState.Grooming, "human should start grooming, state=" + human.State);
-            Check(!human.GroomDutyActive, "duty cleared by grooming");
             sim.SetHumanInput(0, default(InputCommand));
+            sim.Step();
+            Check(human.State == CatState.Grooming, "short G press should start grooming, state=" + human.State);
+            Check(!human.GroomDutyActive, "duty cleared by grooming");
             StepFor(sim, 4.5f);
             Check(CountEvents(sim, SimEventKind.Violation, human.Id) == 0, "no violation when obeying");
             Check(human.MarkedTimer <= 0f, "not marked");
@@ -758,6 +764,7 @@ namespace LaoWu.Tests
         {
             var cfg = new MatchConfig
             {
+                RandomProps = false, MapEventMode = -1,
                 HumanPlayers = 4,
                 AutoAiCount = true,
                 AiMultiplier = 12f,
@@ -797,6 +804,7 @@ namespace LaoWu.Tests
         {
             var cfg = new MatchConfig
             {
+                RandomProps = false, MapEventMode = -1,
                 HumanPlayers = 1,
                 AiCount = 119,
                 AutoAiCount = false,
@@ -835,6 +843,7 @@ namespace LaoWu.Tests
         {
             var cfg = new MatchConfig
             {
+                RandomProps = false, MapEventMode = -1,
                 HumanPlayers = 1,
                 AiCount = 119,
                 AutoAiCount = false,

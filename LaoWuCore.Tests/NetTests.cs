@@ -94,6 +94,7 @@ namespace LaoWu.Tests
 
                 var cfg = new MatchConfig
                 {
+                    RandomProps = false, MapEventMode = -1,
                     HumanPlayers = 3,
                     AutoAiCount = true,
                     AiMultiplier = 10f,

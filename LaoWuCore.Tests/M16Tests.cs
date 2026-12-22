@@ -28,6 +28,7 @@ namespace LaoWu.Tests
         {
             return new MatchConfig
             {
+                RandomProps = false, MapEventMode = -1,
                 HumanPlayers = humans,
                 AiCount = ai,
                 AutoAiCount = false,
@@ -63,29 +64,41 @@ namespace LaoWu.Tests
         {
             var cfg = Quiet(1, 1);
             var sim = new Simulation(cfg);
-            Cat human = sim.FindHuman(0);
+            Cat h = sim.FindHuman(0);
             Cat ai = FirstAi(sim);
-            Prop fc = FindProp(sim, PropType.Firecracker);
-            Check(fc != null && fc.Available && !fc.On, "firecracker ready");
-            sim.DebugTeleportHuman(0, fc.Pos + new Vec2(0f, -(fc.Radius + 0.55f)));
-            ai.Pos = fc.Pos + new Vec2(1.9f, 0f);
             ai.AiIdleTimer = 999f;
             ai.AttackCooldown = 999f;
+            Prop fc = FindProp(sim, PropType.Firecracker);
+            Check(fc != null && fc.Available && !fc.On, "firecracker ready");
+            sim.DebugTeleportHuman(0, fc.Pos + new Vec2(0f, -(fc.Radius + 0.45f)));
             sim.SetHumanInput(0, new InputCommand { Interact = true });
             sim.Step();
             sim.SetHumanInput(0, new InputCommand());
-            Check(fc.On && !fc.Available, "fuse lit");
-            Near(fc.Timer, cfg.FirecrackerFuse, 0.05f, "fuse timer");
-            sim.StepSeconds(0.8f);
-            Near(ai.Hp, cfg.CatMaxHp, 0.01f, "no explosion before 1.5s");
-            sim.StepSeconds(1.0f);
-            Near(ai.Hp, cfg.CatMaxHp - cfg.FirecrackerDamage, 0.001f, "AI in blast radius takes 2 damage, hp=" + ai.Hp);
-            Near(human.Hp, cfg.CatMaxHp - cfg.FirecrackerDamage, 0.001f, "linger near the firecracker and you get hurt too, hp=" + human.Hp);
-            Check(!fc.On && !fc.Available, "firecracker spent, cooling down");
+            Check(h.Carry == CarryKind.Prop && fc.Carried, "firecracker picked up in mouth");
+            // First attack press lights the fuse.
+            sim.SetHumanInput(0, new InputCommand { Attack = true });
+            sim.Step();
+            sim.SetHumanInput(0, new InputCommand());
+            Check(fc.On && fc.Carried && fc.Timer > 0f, "fuse lit while held");
+            Near(fc.Timer, cfg.FirecrackerFuse - cfg.TickSeconds, 0.08f, "fuse timer started");
+            // Aim east and throw it on the second attack press.
+            h.Facing = 0f;
+            sim.Step(); // release the attack edge
+            Vec2 landApprox = sim.ResolveStaticCollision(h.Pos + new Vec2(cfg.FirecrackerThrowRange, 0f), 0.35f);
+            ai.Pos = landApprox + new Vec2(0.4f, 0f);
+            float hpAi = ai.Hp;
+            sim.SetHumanInput(0, new InputCommand { Attack = true });
+            sim.Step();
+            sim.SetHumanInput(0, new InputCommand());
+            Check(fc.InFlight && !fc.Carried && h.Carry == CarryKind.None, "lit firecracker thrown");
+            sim.StepSeconds(cfg.FirecrackerThrowFlight + 0.1f);
+            Check(!fc.InFlight, "firecracker landed");
+            sim.StepSeconds(Math.Max(0f, fc.Timer) + 0.25f);
+            Near(ai.Hp, hpAi - cfg.FirecrackerDamage, 0.001f, "AI in blast radius takes 2 damage, hp=" + ai.Hp);
+            Check(!fc.On && !fc.Available && fc.Respawning, "firecracker spent, waiting to respawn");
             sim.StepSeconds(cfg.FirecrackerRespawn + 0.4f);
-            Check(fc.Available && !fc.On, "firecracker respawns");
+            Check(fc.Available && !fc.On && !fc.Respawning, "firecracker reappears at a random spot");
         }
-
         private static void TestShockBox()
         {
             var cfg = Quiet(1, 1);

@@ -98,10 +98,11 @@ namespace LaoWu.Core
             new RectA(-13.8f, 22.0f, 5.6f, 4.2f)    // east peak shoulder
         };
 
-        public static bool IsBlocked(Vec2 p, float radius)
+        public static bool IsBlocked(Vec2 p, float radius, ulong destroyed = 0)
         {
             for (int i = 0; i < Buildings.Length; i++)
             {
+                if (i < 64 && (destroyed & (1UL << i)) != 0) continue;
                 Vec2 c = Buildings[i].ClosestPoint(p);
                 if (Vec2.SqrDistance(c, p) < radius * radius) return true;
             }
@@ -162,12 +163,16 @@ namespace LaoWu.Core
         }
 
         /// <summary>Pushes a circle out of buildings & mountains and clamps to arena bounds.</summary>
-        public static Vec2 ResolveCollision(Vec2 p, float radius)
+        public static Vec2 ResolveCollision(Vec2 p, float radius, ulong destroyed = 0)
         {
             for (int pass = 0; pass < 2; pass++)
             {
                 p = ClampToBounds(p, radius);
-                for (int i = 0; i < Buildings.Length; i++) p = PushOutRect(p, radius, Buildings[i]);
+                for (int i = 0; i < Buildings.Length; i++)
+                {
+                    if (i < 64 && (destroyed & (1UL << i)) != 0) continue;
+                    p = PushOutRect(p, radius, Buildings[i]);
+                }
                 for (int i = 0; i < Mountains.Length; i++) p = PushOutRect(p, radius, Mountains[i]);
             }
             return ClampToBounds(p, radius);

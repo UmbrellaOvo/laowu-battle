@@ -124,6 +124,10 @@ namespace LaoWu.Core.Net
             w.Write(c.FishRestock);
             w.Write(c.StaminaMax);
             w.Write(c.SkillCooldown);
+            w.Write(c.AiAggressionMode);
+            w.Write(c.TimeFlowMode);
+            w.Write(c.MapEventMode);
+            w.Write(c.RuleViolationPenalty);
         }
 
         public static MatchConfig ReadScalar(BinaryReader r)
@@ -143,6 +147,10 @@ namespace LaoWu.Core.Net
             c.FishRestock = r.ReadSingle();
             c.StaminaMax = r.ReadSingle();
             c.SkillCooldown = r.ReadSingle();
+            c.AiAggressionMode = r.ReadInt32();
+            c.TimeFlowMode = r.ReadInt32();
+            c.MapEventMode = r.ReadInt32();
+            c.RuleViolationPenalty = r.ReadInt32();
             return c;
         }
     }

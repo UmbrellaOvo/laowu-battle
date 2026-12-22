@@ -44,6 +44,14 @@ namespace LaoWu.Core.Net
                 w.Write(view.MeteorPos.Y);
                 w.Write(view.MeteorTimer);
                 w.Write(view.MeteorFxTimer);
+                w.Write((byte)view.MapEvent);
+                w.Write(view.MapEventPos.X);
+                w.Write(view.MapEventPos.Y);
+                w.Write(view.MapEventTarget.X);
+                w.Write(view.MapEventTarget.Y);
+                w.Write(view.MapEventTimer);
+                w.Write(view.MapEventWarn);
+                w.Write(view.BuildingDownMask);
 
                 List<Cat> cats = view.Cats;
                 w.Write((ushort)cats.Count);
@@ -95,7 +103,7 @@ namespace LaoWu.Core.Net
                     w.Write(ClampByte(c.ScoreItems));
                     w.Write(ClampByte(c.ScoreCombat));
                     w.Write((byte)(c.ExploreMask & 0xFF));
-                    w.Write((ushort)(c.ItemMask & 0xFFFF));
+                    w.Write(c.ItemMask);
                     byte ext = 0;
                     if (c.WearingBag) ext |= 1;
                     if (c.State == CatState.Perch) ext |= 2;
@@ -107,6 +115,23 @@ namespace LaoWu.Core.Net
                     if (c.WetTimer > 0f) ext |= 128;
                     w.Write(ext);
                     w.Write(ClampByte(c.ChewTimer * 10f));
+                    w.Write(ClampByte(c.RhythmHits));
+                    w.Write(ClampByte(c.RhythmMisses));
+                    // v5: mouth carry & tool/status effects
+                    bool keepId = c.CarryPropId >= 0 && (c.Carry == CarryKind.Prop || c.Carry == CarryKind.Bell);
+                    w.Write((byte)(keepId ? ClampByte(c.CarryPropId) : 255));
+                    w.Write(ClampByte(c.InvisTimer * 10f));
+                    w.Write(ClampByte(c.ClothTimer * 10f));
+                    w.Write(ClampByte(c.ClothGroomTimer * 10f));
+                    w.Write(ClampByte(c.AirTimer * 10f));
+                    w.Write(ClampByte(c.GlowTimer * 10f));
+                    w.Write(ClampByte(c.SkateDurability));
+                    byte ext2 = 0;
+                    if (c.BalloonShield) ext2 |= 1;
+                    if (c.SkateRiding) ext2 |= 2;
+                    if (c.KnifeSpinning) ext2 |= 4;
+                    if (c.State == CatState.Airborne) ext2 |= 8;
+                    w.Write(ext2);
                 }
 
                 List<Vehicle> vehicles = view.Vehicles;
@@ -118,7 +143,7 @@ namespace LaoWu.Core.Net
                     w.Write(v.Pos.Y);
                     w.Write(v.Dir.X);
                     w.Write(v.Dir.Y);
-                    w.Write((byte)(v.Parked ? 1 : 0));
+                    w.Write((byte)((v.Parked ? 1 : 0) | (v.Wrecked ? 2 : 0)));
                 }
 
                 int lightCount = 0;
@@ -146,6 +171,10 @@ namespace LaoWu.Core.Net
                     if (p.Toppled) st |= 2;
                     if (p.Broken) st |= 4;
                     if (p.On) st |= 8;
+                    if (p.Bouncy) st |= 16;
+                    if (p.Respawning) st |= 32;
+                    if (p.Carried) st |= 64;
+                    if (p.InFlight) st |= 128;
                     w.Write(st);
                     w.Write(ClampByte(p.Hp));
                     w.Write(ClampByte(p.Timer * 10f));
@@ -165,6 +194,7 @@ namespace LaoWu.Core.Net
                     w.Write(cr.Pos.X);
                     w.Write(cr.Pos.Y);
                     w.Write(QuantizeAngle(cr.Facing));
+                    w.Write(ClampByte(cr.Hp));
                 }
 
                 return ms.ToArray();

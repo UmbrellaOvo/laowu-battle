@@ -25,6 +25,11 @@ namespace LaoWu.Game
         public static MatchClient Client;
 
         public static string LastAddress = "";
+        // Match settings chosen in the main menu (persisted in laowu_last.txt)
+        public static int SettingAiAggression = 2; // 0 none, 1 passive, 2 default, 3 strong
+        public static int SettingTimeFlow = 0;     // 0 default, 1 x1.5, 2 frozen day, 3 hold midnight
+        public static int SettingMapEvents = 0;    // 0 default, 1 more dangerous
+        public static int SettingRulePenalty = 1;  // 0 cancel rules, 1 default protest, 2 attacked, 3 flash
         private static bool _prefsLoaded;
 
         /// <summary>Loads the last used address/nickname from a small file next to the game data folder (stays on D:).</summary>
@@ -40,6 +45,11 @@ namespace LaoWu.Game
                 string[] lines = System.IO.File.ReadAllLines(file);
                 if (lines.Length > 0) LastAddress = lines[0].Trim();
                 if (lines.Length > 1 && !string.IsNullOrEmpty(lines[1].Trim())) PlayerName = lines[1].Trim();
+                int v;
+                if (lines.Length > 2 && int.TryParse(lines[2].Trim(), out v)) SettingAiAggression = Math.Max(0, Math.Min(3, v));
+                if (lines.Length > 3 && int.TryParse(lines[3].Trim(), out v)) SettingTimeFlow = Math.Max(0, Math.Min(3, v));
+                if (lines.Length > 4 && int.TryParse(lines[4].Trim(), out v)) SettingMapEvents = Math.Max(0, Math.Min(1, v));
+                if (lines.Length > 5 && int.TryParse(lines[5].Trim(), out v)) SettingRulePenalty = Math.Max(0, Math.Min(3, v));
             }
             catch { }
         }
@@ -53,7 +63,11 @@ namespace LaoWu.Game
                 string dir = System.IO.Path.GetDirectoryName(UnityEngine.Application.dataPath);
                 string file = System.IO.Path.Combine(dir ?? ".", "laowu_last.txt");
                 string name = string.IsNullOrEmpty(PlayerName) ? EnsurePlayerName() : PlayerName;
-                System.IO.File.WriteAllLines(file, new[] { LastAddress ?? "", name });
+                System.IO.File.WriteAllLines(file, new[]
+                {
+                    LastAddress ?? "", name,
+                    SettingAiAggression.ToString(), SettingTimeFlow.ToString(), SettingMapEvents.ToString(), SettingRulePenalty.ToString()
+                });
             }
             catch { }
         }
@@ -81,6 +95,10 @@ namespace LaoWu.Game
                 StartCountdown = 3f,
                 FirstRuleDelay = 8f,
                 RuleInterval = 11f,
+                AiAggressionMode = SettingAiAggression,
+                TimeFlowMode = SettingTimeFlow,
+                MapEventMode = SettingMapEvents,
+                RuleViolationPenalty = SettingRulePenalty,
                 Seed = unchecked((int)DateTime.Now.Ticks)
             };
         }
@@ -98,6 +116,10 @@ namespace LaoWu.Game
                 StartCountdown = 3f,
                 FirstRuleDelay = 8f,
                 RuleInterval = 11f,
+                AiAggressionMode = SettingAiAggression,
+                TimeFlowMode = SettingTimeFlow,
+                MapEventMode = SettingMapEvents,
+                RuleViolationPenalty = SettingRulePenalty,
                 Seed = unchecked((int)DateTime.Now.Ticks)
             };
         }

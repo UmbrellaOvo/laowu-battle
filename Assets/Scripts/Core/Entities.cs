@@ -74,6 +74,9 @@ namespace LaoWu.Core
         public float Stamina;
         public float ChewTimer;
         public bool IsSprinting;
+        public float GroomHoldTimer;
+        public bool GroomPressActive;
+        public bool GroomLongFired;
 
         // Heavy attack
         public float HeavyCooldown;
@@ -142,7 +145,35 @@ namespace LaoWu.Core
         public int ScoreItems;
         public int ScoreCombat;
         public int ExploreMask;      // 8 landmark bits
-        public int ItemMask;         // interaction codex bits
+        public ulong ItemMask;       // interaction codex bits
+        // Rhythm mini-rule / ice sliding
+        public int RhythmHits;
+        public int RhythmMisses;
+        public int RhythmBeatIndex;
+        public Vec2 SlideVel;        // ice/skateboard momentum (host simulation only)
+
+        // M20 mouth-carry tools & status effects
+        public float ToolCooldown;
+        public float InvisTimer;
+        public bool BalloonShield;
+        public int BalloonPropId = -1;
+        public float ClothTimer;
+        public float ClothGroomTimer;
+        public float GlowTimer;
+        public float AirTimer;
+        public float AirDuration;
+        public Vec2 AirStart;
+        public Vec2 AirEnd;
+        public bool KnifeSpinning;
+        public float KnifeSpinTimer;
+        public float KnifeSpinTick;
+        public bool SkateRiding;
+        public int SkatePropId = -1;
+        public float SkateDurability;
+        public float SkateDurabilityMax;
+        public float BananaSlipTimer;
+        public Vec2 BananaSlipDir;
+        public float BananaCooldown;
         public float HideAccum;
         public float WasChasedTimer;
         public bool HideDetectedFlag;
@@ -196,7 +227,10 @@ namespace LaoWu.Core
         public bool IsHuman => Kind == CatKind.Human;
         public bool IsAlive => !Dead;
         public bool IsControlLocked => State != CatState.Normal;
-        public bool IsUntargetable => IsHidden || Dead || State == CatState.PlayDead || State == CatState.Perch;
+        public bool IsUntargetable => IsHidden || Dead || State == CatState.PlayDead || State == CatState.Perch || State == CatState.Airborne;
+        public bool IsAirborne => State == CatState.Airborne;
+        public bool IsInvisible => InvisTimer > 0f;
+        public bool IsCarryingProp => Carry == CarryKind.Prop;
     }
 
     public sealed class Vehicle
@@ -211,6 +245,7 @@ namespace LaoWu.Core
         public float Width;
         public float LaunchDelay;
         public bool Launched;
+        public bool Wrecked;   // smashed by the train: static obstacle on the road
     }
 
     public sealed class LightSpot
@@ -246,14 +281,41 @@ namespace LaoWu.Core
         public int TargetId = -1;
         public int CarrierId = -1;
         public bool On = true;        // lamp post lit state (synced via state bit 3)
+        public bool Bouncy;           // rule "弹力极强"/bouncy glue: using it makes the prop itself bounce away
+        public bool Respawning;       // used up and hidden, waiting to reappear at a random spot
+        public bool Carried;          // held in a cat's mouth (synced via state bit 6)
+        public bool BounceActive;     // banana peel bouncing on the ground
+        public Vec2 BounceOrigin;
+        public float BounceTime;
+        public float BounceAngle;
+
+        public static bool IsRelocatingType(PropType t)
+        {
+            return t == PropType.FishSnack || t == PropType.Catnip || t == PropType.FoodBowl ||
+                   t == PropType.WaterGun || t == PropType.Balloon || t == PropType.MysteryButton ||
+                   t == PropType.Firecracker || t == PropType.ShockBox || t == PropType.Rocket ||
+                   t == PropType.InvisibilityCloak || t == PropType.BananaPeel || t == PropType.ClothStrip ||
+                   t == PropType.BouncyGlue || t == PropType.LongKnife || t == PropType.Radar ||
+                   t == PropType.Skateboard || t == PropType.Trampoline || t == PropType.GlassBottle;
+        }
+
+        public static bool IsCarryableType(PropType t)
+        {
+            return t == PropType.Bell ||
+                   t == PropType.WaterGun || t == PropType.Balloon || t == PropType.Firecracker ||
+                   t == PropType.InvisibilityCloak || t == PropType.BananaPeel || t == PropType.ClothStrip ||
+                   t == PropType.BouncyGlue || t == PropType.LongKnife || t == PropType.Radar ||
+                   t == PropType.Skateboard;
+        }
 
         public bool BlocksMovement =>
             !Broken &&
             (Type == PropType.CardboardBox || Type == PropType.TrashCan || Type == PropType.FishStall ||
              Type == PropType.ScratchPost || Type == PropType.Pond || Type == PropType.Tree ||
              Type == PropType.Bench || Type == PropType.VendingMachine ||
-             Type == PropType.Rocket || Type == PropType.WaterGun ||
-             Type == PropType.Firecracker || Type == PropType.ShockBox);
+             Type == PropType.Rocket || Type == PropType.ShockBox ||
+             Type == PropType.Trampoline || Type == PropType.Cannon ||
+             Type == PropType.GiantFan || Type == PropType.YarnBall);
 
         public bool IsInteractable =>
             (Type == PropType.CardboardBox && !Broken) ||
@@ -275,7 +337,18 @@ namespace LaoWu.Core
             (Type == PropType.Balloon && Available) ||
             (Type == PropType.MysteryButton && Available) ||
             (Type == PropType.Firecracker && Available && !On) ||
-            (Type == PropType.ShockBox && Available);
+            (Type == PropType.ShockBox && Available) ||
+            (Type == PropType.Portal && Available) ||
+            (Type == PropType.Trampoline && Available) ||
+            (Type == PropType.Cannon && Available) ||
+            (Type == PropType.BlackHole && Available && !On) ||
+            (Type == PropType.RainCloud && Available && !On) ||
+            (Type == PropType.GiantFan && Available) ||
+            (Type == PropType.CatnipBomb && Available) ||
+            (Type == PropType.YarnBall && Available) ||
+            (Type == PropType.Ufo && Available) ||
+            (Type == PropType.GlassBottle && Available && !Toppled) ||
+            (IsCarryableType(Type) && Type != PropType.Bell && Available && CarrierId < 0 && !Carried && !InFlight && !Respawning);
 
         /// <summary>True for props that are interactive and should show the white outline + prompt.</summary>
         public static bool IsInteractiveType(PropType t)
@@ -286,7 +359,13 @@ namespace LaoWu.Core
                    t == PropType.FoodBowl || t == PropType.VendingMachine || t == PropType.PaperBag ||
                    t == PropType.LampPost || t == PropType.Rocket || t == PropType.Frisbee ||
                    t == PropType.WaterGun || t == PropType.Balloon ||
-                   t == PropType.MysteryButton || t == PropType.Firecracker || t == PropType.ShockBox;
+                   t == PropType.MysteryButton || t == PropType.Firecracker || t == PropType.ShockBox ||
+                   t == PropType.Portal || t == PropType.Trampoline || t == PropType.Cannon ||
+                   t == PropType.BlackHole || t == PropType.RainCloud || t == PropType.GiantFan ||
+                   t == PropType.CatnipBomb || t == PropType.YarnBall || t == PropType.Ufo ||
+                   t == PropType.InvisibilityCloak || t == PropType.BananaPeel || t == PropType.ClothStrip ||
+                   t == PropType.BouncyGlue || t == PropType.LongKnife || t == PropType.Radar ||
+                   t == PropType.Skateboard || t == PropType.GlassBottle;
         }
     }
 
@@ -299,6 +378,14 @@ namespace LaoWu.Core
         public float Facing;
         public float Lifetime;
         public float WanderTimer;
+        public float AttackTimer;
+        public Vec2[] Path;       // walking fish route (host-only)
+        public int PathIndex;
+        public float CarryTimer;
+        public int CarryCatId = -1;
+        public float Hp;
+        public float MaxHp;
+        public int LastBittenId = -1; // giant rat retargets to a different cat after each hit
         public bool Active = true;
     }
 

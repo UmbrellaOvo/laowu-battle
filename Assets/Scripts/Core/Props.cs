@@ -14,11 +14,13 @@ namespace LaoWu.Core
         }
     }
 
-    /// <summary>Prop layout for the 88x52 "魔幻老吴镇" map: 149 props (interactive + pickups + rocket/frisbee/water gun/balloon/button/firecracker/shock box).</summary>
+    /// <summary>Prop layout for the 88x52 "魔幻老吴镇" map: 178 props (interactive toys, hazards, magic contraptions and carryable items).</summary>
     public static class MapProps
     {
         public static readonly PropSpawn[] Spawns =
         {
+            new PropSpawn(PropType.GlassBottle, 9.37f, 12.29f, 0.30f),
+            new PropSpawn(PropType.GlassBottle, -18.63f, -12.71f, 0.30f),
             // Cardboard boxes (20)
             new PropSpawn(PropType.CardboardBox, -25.0f, 3.2f, 0.50f),
             new PropSpawn(PropType.CardboardBox, -13.0f, -3.8f, 0.50f),
@@ -194,7 +196,54 @@ namespace LaoWu.Core
 
             // Shock boxes (2): zap nearby cats (except the one who slaps it)
             new PropSpawn(PropType.ShockBox, -15.0f, -16.9f, 0.45f),
-            new PropSpawn(PropType.ShockBox, 30.0f, 17.0f, 0.45f)
+            new PropSpawn(PropType.ShockBox, 30.0f, 17.0f, 0.45f),
+            // Portals (2): paired teleporters
+            new PropSpawn(PropType.Portal, -13.7f, 12.2f, 0.35f),
+            new PropSpawn(PropType.Portal, 13.7f, -12.2f, 0.35f),
+
+            // Trampolines (2)
+            new PropSpawn(PropType.Trampoline, 24.8f, 1.2f, 0.70f),
+            new PropSpawn(PropType.Trampoline, -28.8f, 3.2f, 0.70f),
+
+            // Cannons (2)
+            new PropSpawn(PropType.Cannon, -28.8f, -5.8f, 0.55f),
+            new PropSpawn(PropType.Cannon, -30.8f, 13.4f, 0.55f),
+
+            // Black hole (1)
+            new PropSpawn(PropType.BlackHole, -41.2f, -1.4f, 0.70f),
+
+            // Rain clouds (2)
+            new PropSpawn(PropType.RainCloud, 0.0f, 13.9f, 0.60f),
+            new PropSpawn(PropType.RainCloud, 20.0f, -16.8f, 0.60f),
+
+            // Giant fans (2)
+            new PropSpawn(PropType.GiantFan, 26.3f, -4.7f, 0.55f),
+            new PropSpawn(PropType.GiantFan, 4.2f, 17.8f, 0.55f),
+
+            // Catnip bomb (1)
+            new PropSpawn(PropType.CatnipBomb, -21.8f, 16.0f, 0.60f),
+
+            // Giant yarn balls (2)
+            new PropSpawn(PropType.YarnBall, 17.3f, 0.3f, 0.60f),
+            new PropSpawn(PropType.YarnBall, -17.8f, 14.2f, 0.60f),
+
+            // UFO (1)
+            new PropSpawn(PropType.Ufo, 10.4f, -12.0f, 0.70f),
+            // M20 carryable items (2 each)
+            new PropSpawn(PropType.InvisibilityCloak, -0.63f, -0.71f, 0.35f),
+            new PropSpawn(PropType.InvisibilityCloak, 0.37f, -10.71f, 0.35f),
+            new PropSpawn(PropType.BananaPeel, 1.37f, -5.71f, 0.35f),
+            new PropSpawn(PropType.BananaPeel, -9.63f, 1.29f, 0.35f),
+            new PropSpawn(PropType.ClothStrip, 6.37f, -4.71f, 0.35f),
+            new PropSpawn(PropType.ClothStrip, 7.37f, 5.29f, 0.35f),
+            new PropSpawn(PropType.BouncyGlue, -1.63f, 11.29f, 0.35f),
+            new PropSpawn(PropType.BouncyGlue, -7.63f, -5.71f, 0.35f),
+            new PropSpawn(PropType.LongKnife, -7.63f, 6.29f, 0.35f),
+            new PropSpawn(PropType.LongKnife, 3.37f, 12.29f, 0.35f),
+            new PropSpawn(PropType.Radar, -4.63f, -11.71f, 0.35f),
+            new PropSpawn(PropType.Radar, 7.37f, -9.71f, 0.35f),
+            new PropSpawn(PropType.Skateboard, 0.37f, 17.29f, 0.35f),
+            new PropSpawn(PropType.Skateboard, 2.37f, -15.71f, 0.35f),
         };
     }
 }

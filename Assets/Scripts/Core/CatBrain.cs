@@ -228,17 +228,17 @@ namespace LaoWu.Core
                 c.AiThinkTimer = 0.35f + sim.Rng.NextFloat() * 0.4f;
                 if (target == null)
                 {
-                    Cat marked = sim.FindNearestCat(c, cfg.AiMarkedVisionRange, true);
+                    Cat marked = cfg.AiAggressionMode == 0 ? null : sim.FindNearestCat(c, cfg.AiMarkedVisionRange, true);
                     if (marked != null && !(sim.ActiveRule == RuleType.TabooCat && marked.Id == sim.RuleTabooCatId))
                     {
                         SetAggro(c, marked, 4.5f);
                         target = marked;
                     }
-                    else if (c.Personality == Personality.Aggressive && sim.ActiveRule != RuleType.PeaceTime)
+                    else if ((c.Personality == Personality.Aggressive || cfg.AiAggressionMode >= 3) && cfg.AiAggressionMode > 0 && sim.ActiveRule != RuleType.PeaceTime)
                     {
                         float vision = c.InDarkZone ? cfg.AiVisionRange * cfg.LampVisionFactor : cfg.AiVisionRange;
                         Cat near = sim.FindNearestCat(c, vision, false);
-                        if (near != null && !(sim.ActiveRule == RuleType.TabooCat && near.Id == sim.RuleTabooCatId) && sim.Rng.Chance(cfg.AiAttackChance))
+                        if (near != null && !(sim.ActiveRule == RuleType.TabooCat && near.Id == sim.RuleTabooCatId) && sim.Rng.Chance(cfg.EffectiveAiAttackChance()))
                         {
                             SetAggro(c, near, 1.4f);
                             target = near;
@@ -274,7 +274,7 @@ namespace LaoWu.Core
             if (c.SkillCooldown <= 0f && c.AiSkillDelay <= 0f && c.Skill != SkillType.None && c.Carry != CarryKind.Bell)
             {
                 SkillType sk = c.Skill;
-                bool damagingAllowed = sim.ActiveRule != RuleType.PeaceTime;
+                bool damagingAllowed = sim.ActiveRule != RuleType.PeaceTime && cfg.AiAggressionMode > 0;
                 if (sk == SkillType.StegoMode && target != null && Vec2.Distance(c.Pos, target.Pos) < 4.5f)
                 {
                     cmd.Skill = true;
@@ -306,7 +306,7 @@ namespace LaoWu.Core
                     Vec2 dir = dist > 1e-4f ? to / dist : new Vec2(1f, 0f);
                     cmd.MoveX = dir.X * 0.15f;
                     cmd.MoveY = dir.Y * 0.15f;
-                    if (c.AiAttackHold <= 0f && c.AttackCooldown <= 0f && sim.ActiveRule != RuleType.PeaceTime)
+                    if (c.AiAttackHold <= 0f && c.AttackCooldown <= 0f && sim.ActiveRule != RuleType.PeaceTime && cfg.AiAggressionMode > 0)
                     {
                         if (c.HissCooldown <= 0f && sim.Rng.Chance(0.05f))
                         {
@@ -340,6 +340,34 @@ namespace LaoWu.Core
                     }
                 }
                 return cmd;
+            }
+
+            // M20 glass bottle: AI cats that see a standing bottle walk over and knock it over (humans are never auto-controlled).
+            {
+                Prop bottle = null;
+                float see = cfg.AiVisionRange > 0.1f ? cfg.AiVisionRange : 8f;
+                float bestB2 = see * see;
+                for (int i = 0; i < sim.Props.Count; i++)
+                {
+                    Prop bp = sim.Props[i];
+                    if (bp.Type != PropType.GlassBottle || !bp.Available || bp.Toppled) continue;
+                    float d2 = Vec2.SqrDistance(c.Pos, bp.Pos);
+                    if (d2 < bestB2) { bestB2 = d2; bottle = bp; }
+                }
+                if (bottle != null)
+                {
+                    float bd = Vec2.Distance(c.Pos, bottle.Pos);
+                    float reach = cfg.InteractRange + bottle.Radius - 0.15f;
+                    if (bd <= reach)
+                    {
+                        c.Facing = (float)System.Math.Atan2(bottle.Pos.Y - c.Pos.Y, bottle.Pos.X - c.Pos.X);
+                        cmd.Interact = true;
+                        return cmd;
+                    }
+                    Steer(c, bottle.Pos, ref cmd);
+                    if (bd > 3.2f && c.Stamina > 2.5f && sim.ActiveRule != RuleType.QuietTime) cmd.Sprint = true;
+                    return cmd;
+                }
             }
 
             // ---- Daily activity: explore landmarks, eat from bowls, nap on benches, rummage — AI does more than fight. ----

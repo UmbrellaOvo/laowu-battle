@@ -19,11 +19,12 @@ namespace LaoWu.Game
         private static readonly Color MagentaGlow = new Color(1f, 0.58f, 0.88f);
         private static readonly Color WoodDark = new Color(0.42f, 0.3f, 0.2f);
 
-        public static void Build(Transform parent)
+        public static Transform[] Build(Transform parent)
         {
             BlockKit.Init();
             var root = new GameObject("StaticWorld3D").transform;
             root.SetParent(parent, false);
+            var buildingRoots = new Transform[Arena.Buildings.Length];
 
             BuildGround(root);
             BuildRoads(root);
@@ -37,6 +38,7 @@ namespace LaoWu.Game
                 else if (i == 14) BuildGazebo(root, b);
                 else if (i < 17) BuildInn(root, i, b);
                 else BuildTownHouse(root, i, b);
+                if (root.childCount > 0) buildingRoots[i] = root.GetChild(root.childCount - 1);
             }
             BuildDock(root);
             BuildParkDressing(root);
@@ -44,6 +46,7 @@ namespace LaoWu.Game
             BuildPlaza(root);
             BuildLamps(root);
             BuildFence(root);
+            return buildingRoots;
         }
 
         // ------------------------------------------------------------------ helpers

@@ -40,6 +40,7 @@ namespace LaoWu.Tests
         {
             return new MatchConfig
             {
+                RandomProps = false, MapEventMode = -1,
                 HumanPlayers = humans,
                 AiCount = ai,
                 AutoAiCount = false,
@@ -305,8 +306,9 @@ namespace LaoWu.Tests
             sim2.DebugForceRule(RuleType.Nap);
             sim2.SetHumanInput(0, new InputCommand { Groom = true });
             sim2.Step();
-            Check(h2.State == CatState.Grooming && h2.Busy == BusyKind.Nap, "human naps: " + h2.State + "/" + h2.Busy);
             sim2.SetHumanInput(0, new InputCommand());
+            sim2.Step();
+            Check(h2.State == CatState.Grooming && h2.Busy == BusyKind.Nap, "human naps: " + h2.State + "/" + h2.Busy);
             StepFor(sim2, 4.3f);
             Check(CountViolations(sim2, h2.Id) == 0, "no violation when napping");
         }
@@ -459,6 +461,7 @@ namespace LaoWu.Tests
         {
             var cfg = new MatchConfig
             {
+                RandomProps = false, MapEventMode = -1,
                 HumanPlayers = 1,
                 AiCount = 24,
                 AutoAiCount = false,

@@ -50,14 +50,32 @@ namespace LaoWu.Game
         public void Update(Vehicle v, Vec2 prev, Vec2 cur, float alpha, float time)
         {
             Vec2 p = Vec2.Lerp(prev, cur, alpha);
-            Root.transform.position = new Vector3(p.X, 0f, p.Y);
             float yaw = Mathf.Atan2(v.Dir.X, v.Dir.Y) * Mathf.Rad2Deg;
+            if (v.Wrecked)
+            {
+                Root.transform.position = new Vector3(p.X, 0.08f, p.Y);
+                Root.transform.rotation = Quaternion.Euler(7f, yaw + 18f, 14f);
+                BlockKit.SetColor(_body, new Color(0.24f, 0.22f, 0.24f));
+                BlockKit.SetColor(_cabin, new Color(0.3f, 0.27f, 0.28f));
+                BlockKit.SetColor(_chassis, new Color(0.1f, 0.1f, 0.11f));
+                BlockKit.SetColor(_windFront, new Color(0.1f, 0.14f, 0.18f));
+                BlockKit.SetColor(_windRear, new Color(0.09f, 0.12f, 0.16f));
+                for (int i = 0; i < _headlights.Count; i++) _headlights[i].enabled = false;
+                for (int i = 0; i < _taillights.Count; i++) _taillights[i].enabled = false;
+                return;
+            }
+            Root.transform.position = new Vector3(p.X, 0f, p.Y);
             Root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            for (int i = 0; i < _headlights.Count; i++) _headlights[i].enabled = true;
+            for (int i = 0; i < _taillights.Count; i++) _taillights[i].enabled = true;
 
             if (v.Parked)
             {
                 BlockKit.SetColor(_body, new Color(0.38f, 0.53f, 0.74f));
                 BlockKit.SetColor(_cabin, new Color(0.46f, 0.62f, 0.82f));
+                BlockKit.SetColor(_chassis, new Color(0.16f, 0.16f, 0.18f));
+                BlockKit.SetColor(_windFront, new Color(0.18f, 0.28f, 0.42f));
+                BlockKit.SetColor(_windRear, new Color(0.16f, 0.25f, 0.38f));
             }
             else
             {

@@ -311,7 +311,7 @@ namespace LaoWu.Game
             var legShadow = _legendText.gameObject.AddComponent<Shadow>();
             legShadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
             legShadow.effectDistance = new Vector2(1f, -1f);
-            _legendText.text = "WASD 移动 · Shift 奔跑 · 空格 攻击 · L 重击 · E 互动 · G 舔毛/打盹 · Q 哈 · R 老吴 · T 技能  |  靠近发白边的物品会出现【E】提示";
+            _legendText.text = "WASD 移动 · Shift 奔跑 · 空格 攻击 · L 重击 · E 互动 · G 轻按舔毛/打盹 · 长按 G 嚼口香糖回血 · Q 哈 · R 老吴 · T 技能  |  叼着道具：攻击键使用 / 互动键放下";
 
             // ---------- minimap (top right) ----------
             Image mapBg = UiKit.CreateImage(parent, "MapBg", new Color(0.05f, 0.07f, 0.1f, 0.92f), null,
@@ -442,6 +442,7 @@ namespace LaoWu.Game
                 case TimeOfDay.Dusk: SetLighting(tod, new Color(0.16f, 0.07f, 0.2f), 0.58f, 8.4f, 0.5f, 0f); break;
                 case TimeOfDay.Night: SetLighting(tod, new Color(0.01f, 0.02f, 0.06f), 0.86f, 6.4f, 0.42f, 0f); break;
                 case TimeOfDay.Midnight: SetLighting(tod, new Color(0.0f, 0.05f, 0.08f), 0.9f, 5.4f, 0.42f, 0.07f); break;
+                case TimeOfDay.Dawn: SetLighting(tod, new Color(0.3f, 0.16f, 0.08f), 0.18f, 12f, 0.46f, 0.02f); break;
                 default: SetLighting(tod, new Color(0f, 0f, 0f), 0f, 14f, 0.4f, 0f); break;
             }
         }
@@ -472,8 +473,8 @@ namespace LaoWu.Game
             if (_legendText != null)
             {
                 _legendText.text = touch
-                    ? "左下摇杆移动 · 右下按钮：攻击 / 重击 / 互动 / 舔毛 / 哈 / 老吴 / 技能 / 跑  |  靠近发白边的物品会出现【互动】提示"
-                    : "WASD 移动 · Shift 奔跑 · 空格 攻击 · L 重击 · E 互动 · G 舔毛/打盹 · Q 哈 · R 老吴 · T 技能  |  靠近发白边的物品会出现【E】提示";
+                    ? "左下摇杆移动 · 右下按钮：攻击 / 重击 / 互动 / 舔毛（长按嚼口香糖回血） / 哈 / 老吴 / 技能 / 跑  |  叼着道具：【攻击】使用 / 【互动】放下"
+                    : "WASD 移动 · Shift 奔跑 · 空格 攻击 · L 重击 · E 互动 · G 轻按舔毛/打盹 · 长按 G 嚼口香糖回血 · Q 哈 · R 老吴 · T 技能  |  叼着道具：攻击键使用 / 互动键放下";
             }
         }
 
@@ -549,13 +550,14 @@ namespace LaoWu.Game
                 }
                 else
                 {
-                    string key = _touchUi ? "互动" : "E";
+                    bool carryPrompt = _prompt.Kind == PromptKind.CarryProp;
+                    string key = carryPrompt ? (_touchUi ? "攻击" : "空格") : (_touchUi ? "互动" : "E");
                     string text = _prompt.Action;
                     if (!string.IsNullOrEmpty(_prompt.Detail)) text = text + " · " + _prompt.Detail;
                     _promptKey.text = key;
-                    _promptKey.fontSize = _touchUi ? 16 : 21;
+                    _promptKey.fontSize = _touchUi ? 16 : (carryPrompt ? 17 : 21);
                     _promptAction.text = text;
-                    float keyW = _touchUi ? 52f : 40f;
+                    float keyW = _touchUi ? 52f : (carryPrompt ? 46f : 40f);
                     float textW = 0f;
                     for (int i = 0; i < text.Length; i++) textW += text[i] > 0x2E7F ? 21.5f : 11.5f;
                     float bgW = keyW + 22f + textW + 14f;
@@ -712,6 +714,23 @@ namespace LaoWu.Game
                         case PropType.MysteryButton: col = new Color32(255, 206, 64, 255); break;
                         case PropType.Firecracker: col = new Color32(232, 60, 48, 255); break;
                         case PropType.ShockBox: col = new Color32(250, 226, 72, 255); break;
+                        case PropType.Portal: col = new Color32(170, 110, 255, 255); break;
+                        case PropType.Trampoline: col = new Color32(70, 190, 235, 255); break;
+                        case PropType.Cannon: col = new Color32(120, 96, 76, 255); break;
+                        case PropType.BlackHole: col = new Color32(70, 36, 104, 255); break;
+                        case PropType.RainCloud: col = new Color32(150, 180, 220, 255); break;
+                        case PropType.GiantFan: col = new Color32(160, 170, 190, 255); break;
+                        case PropType.CatnipBomb: col = new Color32(80, 200, 110, 255); break;
+                        case PropType.YarnBall: col = new Color32(240, 100, 150, 255); break;
+                        case PropType.Ufo: col = new Color32(120, 240, 220, 255); break;
+                        case PropType.InvisibilityCloak: col = new Color32(170, 220, 255, 255); break;
+                        case PropType.BananaPeel: col = new Color32(250, 220, 60, 255); break;
+                        case PropType.ClothStrip: col = new Color32(240, 230, 220, 255); break;
+                        case PropType.BouncyGlue: col = new Color32(70, 220, 160, 255); break;
+                        case PropType.LongKnife: col = new Color32(200, 210, 225, 255); break;
+                        case PropType.Radar: col = new Color32(80, 240, 150, 255); break;
+                        case PropType.Skateboard: col = new Color32(255, 130, 60, 255); break;
+                        case PropType.GlassBottle: col = new Color32(130, 230, 170, 255); break;
                         default: col = new Color32(122, 92, 62, 255); break;
                     }
                     float cx = (p.Pos.X + Arena.HalfW) / (Arena.HalfW * 2f) * MapW;
@@ -756,7 +775,8 @@ namespace LaoWu.Game
                 case TimeOfDay.Day: todName = "白天"; break;
                 case TimeOfDay.Dusk: todName = "黄昏"; break;
                 case TimeOfDay.Night: todName = "夜晚"; break;
-                default: todName = "深夜（夜视）"; break;
+                case TimeOfDay.Midnight: todName = "深夜（最黑）"; break;
+                default: todName = "黎明"; break;
             }
             string phaseName;
             switch (sim.Phase)
@@ -776,6 +796,7 @@ namespace LaoWu.Game
                 _ruleBar.fillAmount = sim.RuleDuration > 0f ? Mathf.Clamp01(sim.RuleTimeLeft / sim.RuleDuration) : 0f;
                 string groomKey = _touchUi ? "【舔毛】按钮" : "【G】键";
                 string interactKey = _touchUi ? "【互动】按钮" : "【E】键";
+                _ruleHint.color = new Color(0.86f, 0.88f, 0.92f, 1f);
                 switch (sim.ActiveRule)
                 {
                     case RuleType.Grooming: _ruleHint.text = "按" + groomKey + "原地舔毛（" + sim.Config.GroomReactionWindow.ToString("0.#") + " 秒内）"; break;
@@ -788,6 +809,24 @@ namespace LaoWu.Game
                     case RuleType.SocialDistance: _ruleHint.text = "别贴别的基米太近（保持 0.9 米）"; break;
                     case RuleType.AwayFromPond: _ruleHint.text = "远离池塘周围！"; break;
                     case RuleType.NoVandalism: _ruleHint.text = "别攻击纸箱、垃圾桶等设施！"; break;
+                    case RuleType.RhythmCat:
+                    {
+                        int hits = human != null ? human.RhythmHits : 0;
+                        int misses = human != null ? human.RhythmMisses : 0;
+                        int total = sim.Config.RhythmNotes;
+                        int judged = hits + misses;
+                        float elapsed = sim.RuleDuration - sim.RuleTimeLeft;
+                        float beatT = 0.5f * sim.Config.RhythmBeatInterval + judged * sim.Config.RhythmBeatInterval;
+                        float dtBeat = beatT - elapsed;
+                        float acc = judged > 0 ? hits / (float)judged : 1f;
+                        bool hot = Mathf.Abs(dtBeat) <= sim.Config.RhythmHitWindow;
+                        string cue = hot ? "★ 现在按！" : (dtBeat > 0f ? "下一拍 " + dtBeat.ToString("0.00") + "s" : "拍子过了…");
+                        _ruleHint.text = "跟着节拍按" + groomKey + "打拍子！命中 " + hits + "/" + total + " · 命中率 " + (acc * 100f).ToString("0") + "% · " + cue + "（≥80% 通过）";
+                        _ruleHint.color = hot ? new Color(0.55f, 1f, 0.6f, 1f) : new Color(0.86f, 0.88f, 0.92f, 1f);
+                        break;
+                    }
+                    case RuleType.BouncyProps: _ruleHint.text = "小心！有些道具被悄悄换成了超高弹力陷阱（外观完全一样），使用它时道具自己会弹飞，并且永久保持弹力！"; break;
+                    case RuleType.IceRink: _ruleHint.text = "遛基场：蓝色冰面上惯性极大，提前松开方向键滑行，别冲过头！"; break;
                 }
             }
             else if (sim.PendingRule != RuleType.None)
@@ -806,7 +845,8 @@ namespace LaoWu.Game
                 _ruleName.color = Dim;
                 _ruleBar.color = new Color(1f, 0.55f, 0.2f, 1f);
                 _ruleBar.fillAmount = 0f;
-                _ruleHint.text = speedFactor > 1.01f ? "时间倍速 x" + speedFactor.ToString("0") : "";
+                if (sim.Config.RuleViolationPenalty == 0) _ruleHint.text = "本局已关闭守则系统（违规惩罚：取消规则）";
+                else _ruleHint.text = speedFactor > 1.01f ? "时间倍速 x" + speedFactor.ToString("0") : "";
             }
 
             if (human != null)
@@ -829,14 +869,14 @@ namespace LaoWu.Game
                 }
                 else _staminaFill.color = human.IsSprinting ? new Color(1f, 0.85f, 0.4f, 1f) : new Color(0.98f, 0.72f, 0.26f, 1f);
                 _killsText.text = "击杀 " + human.Kills;
-                _scoreText.text = "积分 " + human.ScoreTotal + " · 隐藏 " + human.ScoreHide + " · 探索 " + Scoring.CountBits(human.ExploreMask, Scoring.LandmarkCount) + "/" + Scoring.LandmarkCount + " · 图鉴 " + Scoring.CountBits(human.ItemMask, Scoring.ItemCount) + "/" + Scoring.ItemCount;
+                _scoreText.text = "积分 " + human.ScoreTotal + " · 隐藏 " + human.ScoreHide + " · 探索 " + Scoring.CountBits((ulong)human.ExploreMask, Scoring.LandmarkCount) + "/" + Scoring.LandmarkCount + " · 图鉴 " + Scoring.CountBits(human.ItemMask, Scoring.ItemCount) + "/" + Scoring.ItemCount;
                 bool chewOn = !human.Dead && human.ChewTimer > 0.05f && human.State == CatState.Normal;
                 if (_chewBarBg.activeSelf != chewOn) _chewBarBg.SetActive(chewOn);
                 if (chewOn)
                 {
                     float chewDur = Mathf.Max(0.1f, sim.Config.ChewDuration);
                     _chewFill.fillAmount = Mathf.Clamp01(human.ChewTimer / chewDur);
-                    _chewLabel.text = "嚼口香糖回血 " + human.ChewTimer.ToString("0.0") + "/" + chewDur.ToString("0") + "s → +1 血（-" + sim.Config.ChewStaminaCost.ToString("0.#") + " 体力）";
+                    _chewLabel.text = "嚼口香糖回血 " + human.ChewTimer.ToString("0.0") + "/" + chewDur.ToString("0") + "s → +1 血（-" + sim.Config.ChewStaminaCost.ToString("0.##") + " 体力）";
                     _chewFill.color = new Color(0.5f + 0.3f * _chewFill.fillAmount, 0.95f, 0.78f, 1f);
                 }
 
@@ -845,6 +885,22 @@ namespace LaoWu.Game
                 if (human.StegoTimer > 0f) buffs += (buffs.Length > 0 ? " · " : "") + "脊背龙模式";
                 if (human.CatnipTimer > 0f) buffs += (buffs.Length > 0 ? " · " : "") + "猫薄荷兴奋";
                 if (human.Carry == CarryKind.Bell) buffs += (buffs.Length > 0 ? " · " : "") + "叼着铃铛";
+                Prop carried = null;
+                if (human.Carry == CarryKind.Prop && human.CarryPropId >= 0 && human.CarryPropId < sim.Props.Count) carried = sim.Props[human.CarryPropId];
+                if (carried != null)
+                {
+                    string cn = CarryName(carried.Type);
+                    if (carried.Type == PropType.WaterGun) cn += " 耐久 " + (int)Mathf.Max(0f, carried.Hp) + "/6";
+                    else if (carried.Type == PropType.Firecracker && carried.On) cn += " 已点燃 " + carried.Timer.ToString("0.0") + "s";
+                    buffs += (buffs.Length > 0 ? " · " : "") + "叼着" + cn;
+                }
+                if (human.BalloonShield) buffs += (buffs.Length > 0 ? " · " : "") + "气球护盾（挡一次伤害）";
+                if (human.InvisTimer > 0f) buffs += (buffs.Length > 0 ? " · " : "") + "隐身 " + human.InvisTimer.ToString("0.0") + "s";
+                if (human.ClothTimer > 0f) buffs += (buffs.Length > 0 ? " · " : "") + "头上有布条 " + human.ClothTimer.ToString("0.0") + "s";
+                if (human.GlowTimer > 0f) buffs += (buffs.Length > 0 ? " · " : "") + "违规闪光 " + human.GlowTimer.ToString("0.0") + "s";
+                if (human.SkateRiding) buffs += (buffs.Length > 0 ? " · " : "") + "滑板耐久 " + Mathf.CeilToInt(human.SkateDurability) + "/" + sim.Config.SkateDurability.ToString("0");
+                if (human.State == CatState.Airborne) buffs += (buffs.Length > 0 ? " · " : "") + "空中虚化（视野放大）";
+                if (human.KnifeSpinning) buffs += (buffs.Length > 0 ? " · " : "") + "长刀旋转中（持续耗体力）";
                 if (human.WearingBag) buffs += (buffs.Length > 0 ? " · " : "") + "纸袋伪装（远处认不出）";
                 if (human.InDarkZone) buffs += (buffs.Length > 0 ? " · " : "") + "暗处躲藏";
                 if (human.InPuddle) buffs += (buffs.Length > 0 ? " · " : "") + "踩水减速";
@@ -868,20 +924,40 @@ namespace LaoWu.Game
                     _markedText.text = "已阵亡（观战中）";
                     _markedText.color = new Color(0.7f, 0.72f, 0.76f, 1f);
                 }
+                else if (human.GlowTimer > 0f)
+                {
+                    _markedText.text = "没遵守守则！白光暴露真身 " + human.GlowTimer.ToString("0.0") + "s";
+                    _markedText.color = new Color(1f, 0.95f, 0.8f, 1f);
+                }
                 else if (human.ProtestTimer > 0f)
                 {
                     _markedText.text = "没遵守守则！附近的基米正围着你示威 " + human.ProtestTimer.ToString("0.0") + "s";
                     _markedText.color = new Color(1f, 0.55f, 0.3f, 1f);
                 }
+                else if (sim.Config.RuleViolationPenalty == 0)
+                {
+                    _markedText.text = "本局守则系统已关闭";
+                    _markedText.color = new Color(0.55f, 0.62f, 0.7f, 1f);
+                }
                 else
                 {
-                    _markedText.text = "遵守守则，别让别的基米围着你示威";
+                    _markedText.text = sim.Config.RuleViolationPenalty == 3 ? "遵守守则，否则白光会暴露真身" : "遵守守则，别让别的基米围着你示威";
                     _markedText.color = new Color(0.55f, 0.62f, 0.7f, 1f);
                 }
 
                 if (human.Dead)
                 {
                     _lockBanner.text = "";
+                }
+                else if (human.State == CatState.Airborne)
+                {
+                    _lockBanner.text = "蹦床起飞！空中虚化·免疫强制位移，落地会压塌蹦床 " + Mathf.Max(0f, human.AirTimer).ToString("0.0") + "s";
+                    _lockBanner.color = new Color(0.65f, 0.9f, 1f, 1f);
+                }
+                else if (human.BananaSlipTimer > 0f)
+                {
+                    _lockBanner.text = "踩到香蕉皮！以 10 倍速度滑行！";
+                    _lockBanner.color = new Color(1f, 0.9f, 0.35f, 1f);
                 }
                 else if (human.State == CatState.InBox)
                 {
@@ -906,8 +982,10 @@ namespace LaoWu.Game
                         case ReflexType.HideUnderCar: what = human.UnderVehicleId >= 0 ? "躲在停着的车底 · 安全" : "躲车底反射！"; break;
                         case ReflexType.PuffUp: what = "应激炸毛！短定身后会窜开"; break;
                         case ReflexType.Startle: what = "被哈了！应激定身"; break;
+                        case ReflexType.FishCarry: what = "被会走路的鱼扛走了！"; break;
                         case ReflexType.ChaseLight: what = "追光反射！"; break;
                         case ReflexType.ChaseCritter: what = "追猎反射！"; break;
+                        case ReflexType.SkateMagnet: what = "被移动的滑板吸引！"; break;
                         default: what = "反射！"; break;
                     }
                     _lockBanner.text = what + (human.UnderVehicleId >= 0 || human.Reflex == ReflexType.Startle ? "" : "  " + Mathf.Max(0f, human.ReflexTimer).ToString("0.0") + "s");
@@ -916,7 +994,7 @@ namespace LaoWu.Game
                 else if (human.State == CatState.Grooming || human.State == CatState.Using)
                 {
                     string what = "动作中…";
-                    if (human.Busy == BusyKind.Groom) what = "舔毛中…";
+                    if (human.Busy == BusyKind.Groom) what = human.ClothTimer > 0f ? "被布条逼着舔毛…" : "舔毛中…";
                     else if (human.Busy == BusyKind.Nap) what = "趴下打盹中…";
                     else if (human.Busy == BusyKind.Eat) what = "偷吃鱼中…";
                     else if (human.Busy == BusyKind.Sharpen) what = "磨爪子中…";
@@ -1043,7 +1121,7 @@ namespace LaoWu.Game
             for (int i = 0; i < _carMarkers.Count && i < vehs.Count; i++)
             {
                 _carMarkers[i].rectTransform.anchoredPosition = WorldToMap(vehs[i].Pos);
-                _carMarkers[i].color = vehs[i].Parked ? new Color(0.55f, 0.72f, 0.95f, 1f) : new Color(0.98f, 0.35f, 0.28f, 1f);
+                _carMarkers[i].color = vehs[i].Wrecked ? new Color(0.35f, 0.33f, 0.36f, 1f) : (vehs[i].Parked ? new Color(0.55f, 0.72f, 0.95f, 1f) : new Color(0.98f, 0.35f, 0.28f, 1f));
             }
             int bm = 0;
             List<Prop> props = sim.Props;
@@ -1055,14 +1133,15 @@ namespace LaoWu.Game
                 if (show) _bellMarkers[bm].rectTransform.anchoredPosition = WorldToMap(props[i].Pos);
                 bm++;
             }
-            bool zoneOn = (sim.ActiveRule == RuleType.RestrictedZone || sim.ActiveRule == RuleType.AwayFromPond) && sim.RuleTimeLeft > 0f;
+            bool zoneOn = (sim.ActiveRule == RuleType.RestrictedZone || sim.ActiveRule == RuleType.AwayFromPond || sim.ActiveRule == RuleType.IceRink) && sim.RuleTimeLeft > 0f;
             _mapZone.gameObject.SetActive(zoneOn);
             if (zoneOn)
             {
                 _mapZone.rectTransform.anchoredPosition = WorldToMap(sim.RuleZoneCenter);
                 float dpx = sim.RuleZoneRadius * 2f / (Arena.HalfW * 2f) * MapW;
                 _mapZone.rectTransform.sizeDelta = new Vector2(dpx, dpx);
-                _mapZone.color = sim.ActiveRule == RuleType.AwayFromPond ? new Color(0.4f, 0.82f, 1f, 0.9f) : new Color(1f, 0.25f, 0.2f, 0.9f);
+                _mapZone.color = sim.ActiveRule == RuleType.IceRink ? new Color(0.7f, 0.94f, 1f, 0.95f)
+                    : (sim.ActiveRule == RuleType.AwayFromPond ? new Color(0.4f, 0.82f, 1f, 0.9f) : new Color(1f, 0.25f, 0.2f, 0.9f));
             }
             bool tabooOn = sim.ActiveRule == RuleType.TabooCat && sim.RuleTabooCatId >= 0 && sim.RuleTabooCatId < sim.Cats.Count && !sim.Cats[sim.RuleTabooCatId].Dead;
             _mapTaboo.gameObject.SetActive(tabooOn);
@@ -1074,9 +1153,31 @@ namespace LaoWu.Game
                 if (!critters[i].Active) continue;
                 _critterMarkers[cm].gameObject.SetActive(true);
                 _critterMarkers[cm].rectTransform.anchoredPosition = WorldToMap(critters[i].Pos);
+                bool giant = critters[i].Kind == CritterKind.GiantRat;
+                bool fish = critters[i].Kind == CritterKind.WalkingFish;
+                _critterMarkers[cm].color = giant ? new Color(1f, 0.2f, 0.16f, 1f) : (fish ? new Color(0.4f, 0.86f, 1f, 1f) : new Color(1f, 0.9f, 0.4f, 0.95f));
+                _critterMarkers[cm].rectTransform.sizeDelta = giant ? new Vector2(9f, 9f) : (fish ? new Vector2(5f, 5f) : new Vector2(4f, 4f));
                 cm++;
             }
             for (int i = cm; i < _critterMarkers.Count; i++) _critterMarkers[i].gameObject.SetActive(false);
+        }
+
+        private static string CarryName(PropType t)
+        {
+            switch (t)
+            {
+                case PropType.WaterGun: return "水枪";
+                case PropType.Balloon: return "气球";
+                case PropType.Firecracker: return "炸药";
+                case PropType.InvisibilityCloak: return "隐身衣";
+                case PropType.BananaPeel: return "香蕉皮";
+                case PropType.ClothStrip: return "布条";
+                case PropType.BouncyGlue: return "弹力胶";
+                case PropType.LongKnife: return "长刀";
+                case PropType.Radar: return "雷达";
+                case PropType.Skateboard: return "滑板";
+                default: return "道具";
+            }
         }
 
         public void ClearFeed()

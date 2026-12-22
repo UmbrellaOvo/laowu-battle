@@ -15,7 +15,7 @@ namespace LaoWu.Tests
             run("Hiss: nearby cat startles and is pushed", TestHiss);
             run("Yowl: pulls AI cats into a standoff ring", TestYowl);
             run("Sprint & stamina: drain, cap, regen, grooming x2", TestSprintStamina);
-            run("Chew gum: 10s idle consumes stamina and heals 1", TestChewGum);
+            run("Chew gum: 5s idle consumes 6.66 stamina and heals 1", TestChewGum);
             run("Skill: Earth Palm pounce & burst", TestSkillEarthPalm);
             run("Skill: Stego Mode damage & speed buff", TestSkillStego);
             run("Skill: Play Dead untargetable, returns after timer", TestSkillPlayDead);
@@ -39,6 +39,7 @@ namespace LaoWu.Tests
         {
             return new MatchConfig
             {
+                RandomProps = false, MapEventMode = -1,
                 HumanPlayers = humans,
                 AiCount = ai,
                 AutoAiCount = false,
@@ -304,8 +305,9 @@ namespace LaoWu.Tests
             sim.DebugForceRule(RuleType.Grooming);
             sim.SetHumanInput(0, new InputCommand { Groom = true });
             sim.Step();
-            Check(human.State == CatState.Grooming, "grooming started");
             sim.SetHumanInput(0, new InputCommand());
+            sim.Step();
+            Check(human.State == CatState.Grooming, "grooming started");
             StepFor(sim, 0.8f);
             Check(human.Stamina > 1.4f, "grooming regen faster (x2): " + human.Stamina);
         }
@@ -319,14 +321,41 @@ namespace LaoWu.Tests
             ai.Pos = new Vec2(15f, 9f);
             ai.AttackCooldown = 999f;
             human.Hp = 6f;
-            human.Stamina = 4f;
+            human.Stamina = cfg.StaminaMax;
+            // Standing idle while hurt NO LONGER auto-chews: stamina regens, HP unchanged.
             sim.SetHumanInput(0, new InputCommand());
-            StepFor(sim, cfg.ChewDuration - 0.2f);
+            StepFor(sim, 2f);
+            Check(human.ChewTimer < 0.05f && Math.Abs(human.Hp - 6f) < 0.001f, "no auto chew while standing idle");
+            human.Stamina = 4f;
+            StepFor(sim, 1f);
+            Check(human.Stamina > 4.8f && Math.Abs(human.Hp - 6f) < 0.001f, "idle stamina regen no longer conflicts with chew: st=" + human.Stamina);
+            // Short tap G still grooms.
+            sim.SetHumanInput(0, new InputCommand { Groom = true });
+            sim.Step();
+            sim.SetHumanInput(0, new InputCommand());
+            sim.Step();
+            Check(human.State == CatState.Grooming, "short G tap starts grooming");
+            StepFor(sim, cfg.GroomDuration + 0.2f);
+            Check(human.State == CatState.Normal, "groom finished");
+            // Long press G (hold) chews gum: 5s, -6.66 stamina, +1 HP.
+            human.Hp = 6f;
+            human.Stamina = cfg.StaminaMax;
+            human.ChewTimer = 0f;
+            sim.SetHumanInput(0, new InputCommand { Groom = true });
+            sim.Step();
+            StepFor(sim, cfg.GroomHoldThreshold + 0.05f);
+            Check(human.State == CatState.Normal, "holding G does not start grooming");
+            Check(human.ChewTimer > 0.01f, "long press G starts chewing");
+            StepFor(sim, cfg.ChewDuration - 0.3f);
             Near(human.Hp, 6f, 0.001f, "no heal before 5s of chewing");
-            StepFor(sim, 0.4f);
-            Near(human.Hp, 7f, 0.001f, "chewing 5s heals 1 HP");
-            Check(human.Stamina < 8.6f, "chewing consumed stamina (net of idle regen): " + human.Stamina);
+            Check(human.ChewTimer > cfg.ChewDuration - 1f, "chew progress tracked: " + human.ChewTimer);
+            StepFor(sim, 0.5f);
+            Near(human.Hp, 7f, 0.001f, "holding G for 5s heals 1 HP");
+            Check(human.Stamina <= cfg.StaminaMax - cfg.ChewStaminaCost + 0.6f, "chewing consumed 6.66 stamina: " + human.Stamina);
             Check(human.ChewTimer < 1f, "chew cycle restarts");
+            sim.SetHumanInput(0, new InputCommand());
+            sim.Step();
+            Check(human.ChewTimer <= 0.001f, "releasing G stops chewing");
         }
 
         private static void TestSkillEarthPalm()

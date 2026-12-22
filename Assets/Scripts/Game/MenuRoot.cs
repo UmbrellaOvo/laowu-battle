@@ -18,6 +18,14 @@ namespace LaoWu.Game
     {
         private static readonly int[] AiPresets = { 12, 30, 60, 119 };
         private static readonly float[] MultPresets = { 10f, 12f, 15f, 20f };
+        private static readonly string[] AggLabels = { "无", "仅被动", "默认", "强" };
+        private static readonly int[] AggValues = { 0, 1, 2, 3 };
+        private static readonly string[] FlowLabels = { "停滞", "保持午夜", "默认", "×1.5" };
+        private static readonly int[] FlowValues = { 2, 3, 0, 1 };
+        private static readonly string[] EventLabels = { "默认", "更危险" };
+        private static readonly int[] EventValues = { 0, 1 };
+        private static readonly string[] RuleLabels = { "取消规则", "默认", "被攻击", "闪光" };
+        private static readonly int[] RuleValues = { 0, 1, 2, 3 };
 
         private static readonly Color Gold = new Color(1f, 0.86f, 0.35f, 1f);
         private static readonly Color SoftWhite = new Color(0.93f, 0.94f, 0.96f, 1f);
@@ -28,6 +36,12 @@ namespace LaoWu.Game
         private GameObject _hostOverlay;
         private GameObject _joinOverlay;
         private GameObject _lobbyOverlay;
+        private GameObject _settingsOverlay;
+        private readonly Button[] _aggButtons = new Button[4];
+        private readonly Button[] _flowButtons = new Button[4];
+        private readonly Button[] _eventButtons = new Button[2];
+        private readonly Button[] _ruleButtons = new Button[4];
+        private Text _settingsSummary;
 
         private InputField _nameField;
         private Text _statusText;
@@ -70,6 +84,7 @@ namespace LaoWu.Game
         private float _stateTimer;
         private bool _autoStarted;
         private bool _openJoin;
+        private bool _openSettings;
         private float _scanTimer;
         private string _roomSignature = "";
 
@@ -95,6 +110,10 @@ namespace LaoWu.Game
             else if (_openJoin)
             {
                 OpenJoinPanel();
+            }
+            else if (_openSettings)
+            {
+                OpenSettings();
             }
         }
 
@@ -135,6 +154,7 @@ namespace LaoWu.Game
                 if (args[i] == "-autostartsec" && i + 1 < args.Length) float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _autoStartSec);
                 if (args[i] == "-autoclient" && i + 1 < args.Length) _autoClientAddress = args[i + 1];
                 if (args[i] == "-openjoin") _openJoin = true;
+                if (args[i] == "-opensettings") _openSettings = true;
                 if (args[i] == "-mult" && i + 1 < args.Length)
                 {
                     float m;
@@ -322,20 +342,30 @@ namespace LaoWu.Game
 
             // ---------- footer ----------
             UiKit.CreateText(root, "Hints",
-                "Windows：WASD / 方向键 移动 · 空格 / J 攻击 · E / K 舔毛互动 · F1 调试面板（练习）· Esc 返回菜单\n" +
-                "手机：左下摇杆 · 右下 攻击/重击/互动/哈/老吴/技能/跑 按钮　　局域网联机：同一 Wi-Fi 下创建/加入房间",
+                "Windows：WASD / 方向键 移动 · 空格 / J 攻击 · L 重击 · E 互动 · G 轻按舔毛/打盹 · 长按 G 嚼口香糖回血 · F1 调试面板（练习）· Esc 返回菜单\n" +
+                "手机：左下摇杆 · 右下 攻击/重击/互动/舔毛（长按嚼口香糖回血）/哈/老吴/技能/跑 按钮　　局域网联机：同一 Wi-Fi 下创建/加入房间",
                 19, Dim, TextAnchor.LowerLeft,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 16f), new Vector2(1250f, 64f));
 
             UiKit.CreateText(root, "Version", "v0.4 · 基米争霸", 18, new Color(0.5f, 0.55f, 0.62f, 1f), TextAnchor.LowerRight,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-20f, 18f), new Vector2(420f, 26f));
 
+            // ---------- match settings button ----------
+            UiKit.CreateButton(root, "SettingsBtn", "对局设置", 22, new Color(0.26f, 0.34f, 0.5f, 1f), Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(370f, 176f), new Vector2(168f, 46f),
+                OpenSettings);
+
             BuildHostOverlay();
             BuildJoinOverlay();
             BuildLobbyOverlay();
+            BuildSettingsOverlay();
 
             SelectAi(0);
             SelectMult(_selectedMult);
+            SelectAgg(Session.SettingAiAggression);
+            SelectFlow(Session.SettingTimeFlow);
+            SelectMapEvent(Session.SettingMapEvents);
+            SelectRulePenalty(Session.SettingRulePenalty);
         }
 
         private Transform CreateOverlay(string name, out GameObject overlay, float cardW, float cardH)
@@ -433,6 +463,151 @@ namespace LaoWu.Game
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, new Vector2(900f, 30f));
         }
 
+        private void BuildSettingsOverlay()
+        {
+            Transform card = CreateOverlay("SettingsOverlay", out _settingsOverlay, 900f, 700f);
+            UiKit.CreateText(card, "Title", "对局设置", 36, Gold, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(820f, 48f)).fontStyle = FontStyle.Bold;
+            UiKit.CreateText(card, "Sub", "对练习模式和房主创建的房间生效（联机时由房主设置随开局下发）", 18, Dim, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(840f, 26f));
+
+            // AI aggression
+            UiKit.CreateText(card, "AggLabel", "AI 攻击欲望：", 23, SoftWhite, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -112f), new Vector2(220f, 46f));
+            for (int i = 0; i < AggLabels.Length; i++)
+            {
+                int idx = i;
+                Button b = UiKit.CreateButton(card, "Agg" + i, AggLabels[i], 21, new Color(0.24f, 0.28f, 0.36f, 1f), Color.white,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(280f + i * 140f, -112f), new Vector2(126f, 44f), null);
+                b.onClick.AddListener(() => SelectAgg(AggValues[idx]));
+                _aggButtons[i] = b;
+            }
+            UiKit.CreateText(card, "AggDesc", "无 = 从不主动出手也不还手 · 仅被动 = 被打才还手 · 默认 = 偶尔主动挑事 · 强 = 更好斗、主动出手概率大幅提高", 17, Dim, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -160f), new Vector2(820f, 26f));
+
+            // Time flow
+            UiKit.CreateText(card, "FlowLabel", "时间流速：", 23, SoftWhite, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -222f), new Vector2(220f, 46f));
+            for (int i = 0; i < FlowLabels.Length; i++)
+            {
+                int idx = i;
+                Button b = UiKit.CreateButton(card, "Flow" + i, FlowLabels[i], 21, new Color(0.24f, 0.28f, 0.36f, 1f), Color.white,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(280f + i * 140f, -222f), new Vector2(126f, 44f), null);
+                b.onClick.AddListener(() => SelectFlow(FlowValues[idx]));
+                _flowButtons[i] = b;
+            }
+            UiKit.CreateText(card, "FlowDesc", "默认：8.25 分最黑、10 分黎明 · ×1.5 更快 · 停滞＝固定白天 · 保持午夜＝一直最黑", 17, Dim, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -270f), new Vector2(820f, 26f));
+
+            // Map events
+            UiKit.CreateText(card, "EventLabel", "地图事件：", 23, SoftWhite, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -332f), new Vector2(220f, 46f));
+            for (int i = 0; i < EventLabels.Length; i++)
+            {
+                int idx = i;
+                Button b = UiKit.CreateButton(card, "Event" + i, EventLabels[i], 21, new Color(0.24f, 0.28f, 0.36f, 1f), Color.white,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(280f + i * 150f, -332f), new Vector2(136f, 44f), null);
+                b.onClick.AddListener(() => SelectMapEvent(EventValues[idx]));
+                _eventButtons[i] = b;
+            }
+            UiKit.CreateText(card, "EventDesc", "默认：后期火车（撞塌房子/掀翻汽车/-4 血）+ 超级大老鼠（1 伤）· 更危险：更早更密，还有龙卷风与陨石雨", 16, Dim, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -380f), new Vector2(820f, 26f));
+
+            // Rule violation penalty
+            UiKit.CreateText(card, "RuleLabel", "违规惩罚：", 23, SoftWhite, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -432f), new Vector2(220f, 46f));
+            for (int i = 0; i < RuleLabels.Length; i++)
+            {
+                int idx = i;
+                Button b = UiKit.CreateButton(card, "Rule" + i, RuleLabels[i], 21, new Color(0.24f, 0.28f, 0.36f, 1f), Color.white,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(280f + i * 132f, -432f), new Vector2(122f, 44f), null);
+                b.onClick.AddListener(() => SelectRulePenalty(RuleValues[idx]));
+                _ruleButtons[i] = b;
+            }
+            UiKit.CreateText(card, "RuleDesc", "取消规则 = 整局关闭守则系统 · 默认 = 周围基米围住凝视/跟踪示威 12 秒\n被攻击 = 附近基米追打 10 秒 · 闪光 = 违规者亮白光 10 秒暴露真身", 15, Dim, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -482f), new Vector2(820f, 46f));
+
+            _settingsSummary = UiKit.CreateText(card, "Summary", "", 17, Gold, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 92f), new Vector2(840f, 28f));
+            UiKit.CreateText(card, "Note", "每局还会从多个候选点里随机刷新约 60 个道具（保底少量核心道具，其余随机）", 17, Dim, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 64f), new Vector2(820f, 24f));
+            UiKit.CreateButton(card, "CloseBtn", "关闭", 25, new Color(0.28f, 0.34f, 0.44f, 1f), Color.white,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(220f, 48f),
+                () => { SaveSettings(); ShowMain(); });
+        }
+
+        private void OpenSettings()
+        {
+            RefreshSettingsSummary();
+            ShowOverlay(_settingsOverlay);
+        }
+
+        private void SaveSettings()
+        {
+            Session.SavePrefs(null);
+        }
+
+        private static void HighlightRow(Button[] buttons, int selectedIndex)
+        {
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                Image img = buttons[i].GetComponent<Image>();
+                Text label = buttons[i].GetComponentInChildren<Text>();
+                bool sel = i == selectedIndex;
+                img.color = sel ? new Color(0.95f, 0.68f, 0.25f, 1f) : new Color(0.24f, 0.28f, 0.36f, 1f);
+                if (label != null) label.color = sel ? new Color(0.12f, 0.1f, 0.06f, 1f) : Color.white;
+            }
+        }
+
+        private void RefreshSettingsSummary()
+        {
+            if (_settingsSummary == null) return;
+            _settingsSummary.text = "当前：AI 攻击欲望 = " + AggLabels[ValueIndex(AggValues, Session.SettingAiAggression)] +
+                                    " · 时间流速 = " + FlowLabels[ValueIndex(FlowValues, Session.SettingTimeFlow)] +
+                                    " · 地图事件 = " + EventLabels[ValueIndex(EventValues, Session.SettingMapEvents)] +
+                                    " · 违规惩罚 = " + RuleLabels[ValueIndex(RuleValues, Session.SettingRulePenalty)];
+            if (_server != null) RefreshHostLobby();
+        }
+
+        private static int ValueIndex(int[] values, int v)
+        {
+            for (int i = 0; i < values.Length; i++) if (values[i] == v) return i;
+            return 0;
+        }
+
+        private void SelectAgg(int value)
+        {
+            Session.SettingAiAggression = Math.Max(0, Math.Min(3, value));
+            HighlightRow(_aggButtons, ValueIndex(AggValues, Session.SettingAiAggression));
+            RefreshSettingsSummary();
+            SaveSettings();
+        }
+
+        private void SelectFlow(int value)
+        {
+            Session.SettingTimeFlow = Math.Max(0, Math.Min(3, value));
+            HighlightRow(_flowButtons, ValueIndex(FlowValues, Session.SettingTimeFlow));
+            RefreshSettingsSummary();
+            SaveSettings();
+        }
+
+        private void SelectMapEvent(int value)
+        {
+            Session.SettingMapEvents = Math.Max(0, Math.Min(1, value));
+            HighlightRow(_eventButtons, ValueIndex(EventValues, Session.SettingMapEvents));
+            RefreshSettingsSummary();
+            SaveSettings();
+        }
+
+        private void SelectRulePenalty(int value)
+        {
+            Session.SettingRulePenalty = Math.Max(0, Math.Min(3, value));
+            HighlightRow(_ruleButtons, ValueIndex(RuleValues, Session.SettingRulePenalty));
+            RefreshSettingsSummary();
+            SaveSettings();
+        }
+
         private void BuildLobbyOverlay()
         {
             Transform card = CreateOverlay("LobbyOverlay", out _lobbyOverlay, 1020f, 520f);
@@ -454,6 +629,7 @@ namespace LaoWu.Game
             _hostOverlay.SetActive(overlay == _hostOverlay);
             _joinOverlay.SetActive(overlay == _joinOverlay);
             _lobbyOverlay.SetActive(overlay == _lobbyOverlay);
+            _settingsOverlay.SetActive(overlay == _settingsOverlay);
         }
 
         private void ShowMain()
@@ -461,6 +637,7 @@ namespace LaoWu.Game
             _hostOverlay.SetActive(false);
             _joinOverlay.SetActive(false);
             _lobbyOverlay.SetActive(false);
+            _settingsOverlay.SetActive(false);
             _mainGroup.SetActive(true);
         }
 
@@ -543,7 +720,11 @@ namespace LaoWu.Game
             _hostPlayersText.text = sb.ToString();
             _hostInfoText.text = "房间：" + _server.RoomName + "    端口：TCP " + _server.TcpPort + " / UDP " + _server.UdpPort +
                                  "\n本机局域网地址：" + GetLocalAddresses() +
-                                 "\n最多 8 人 · 当前 " + players.Count + "/8 · AI 猫 = 玩家数 × " + _aiMultiplier.ToString("0") + "（上限 120）";
+                                 "\n最多 8 人 · 当前 " + players.Count + "/8 · AI 猫 = 玩家数 × " + _aiMultiplier.ToString("0") + "（上限 120）" +
+                                 "\n对局设置：AI 攻击欲望=" + AggLabels[ValueIndex(AggValues, Session.SettingAiAggression)] +
+                                 " · 时间流速=" + FlowLabels[ValueIndex(FlowValues, Session.SettingTimeFlow)] +
+                                 " · 地图事件=" + EventLabels[ValueIndex(EventValues, Session.SettingMapEvents)] +
+                                 " · 违规惩罚=" + RuleLabels[ValueIndex(RuleValues, Session.SettingRulePenalty)] + "（可在主菜单【对局设置】修改）";
         }
 
         private void SelectMult(int idx)
@@ -571,6 +752,13 @@ namespace LaoWu.Game
             string[] names = new string[count];
             for (int i = 0; i < count; i++) names[i] = players[i].Name;
             MatchConfig cfg = Session.CreateOfficialConfig(count, _aiMultiplier);
+            {
+                string[] cargs = Environment.GetCommandLineArgs();
+                for (int ci = 0; ci < cargs.Length; ci++)
+                {
+                    if (cargs[ci] == "-reel" || cargs[ci] == "-clipout") { cfg.StartCountdown = 0f; break; }
+                }
+            }
             try
             {
                 var host = new MatchHost(_server, cfg, names);

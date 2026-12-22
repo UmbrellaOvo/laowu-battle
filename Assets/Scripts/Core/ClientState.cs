@@ -29,6 +29,12 @@ namespace LaoWu.Core
         public Vec2 MeteorPos { get; private set; }
         public float MeteorTimer { get; private set; }
         public float MeteorFxTimer { get; private set; }
+        public MapEventKind MapEvent { get; private set; }
+        public Vec2 MapEventPos { get; private set; }
+        public Vec2 MapEventTarget { get; private set; }
+        public float MapEventTimer { get; private set; }
+        public float MapEventWarn { get; private set; }
+        public ulong BuildingDownMask { get; private set; }
         public int RuleTabooCatId { get; private set; } = -1;
         public float RuleTimeLeft { get; private set; }
         public float RuleDuration { get; private set; }
@@ -165,6 +171,16 @@ namespace LaoWu.Core
                 MeteorPos = new Vec2(mx, my);
                 MeteorTimer = r.ReadSingle();
                 MeteorFxTimer = r.ReadSingle();
+                MapEvent = (MapEventKind)r.ReadByte();
+                float ex = r.ReadSingle();
+                float ey = r.ReadSingle();
+                float tx = r.ReadSingle();
+                float ty = r.ReadSingle();
+                MapEventPos = new Vec2(ex, ey);
+                MapEventTarget = new Vec2(tx, ty);
+                MapEventTimer = r.ReadSingle();
+                MapEventWarn = r.ReadSingle();
+                BuildingDownMask = r.ReadUInt64();
 
                 int catCount = r.ReadUInt16();
                 if (catCount != Cats.Count) return;
@@ -195,9 +211,19 @@ namespace LaoWu.Core
                     byte scoreItems = r.ReadByte();
                     byte scoreCombat = r.ReadByte();
                     byte exploreMask = r.ReadByte();
-                    ushort itemMask = r.ReadUInt16();
+                    ulong itemMask = r.ReadUInt64();
                     byte ext = r.ReadByte();
                     byte chewByte = r.ReadByte();
+                    byte rhythmHits = r.ReadByte();
+                    byte rhythmMisses = r.ReadByte();
+                    byte carriedPropId = r.ReadByte();
+                    byte invisByte = r.ReadByte();
+                    byte clothByte = r.ReadByte();
+                    byte clothGroomByte = r.ReadByte();
+                    byte airByte = r.ReadByte();
+                    byte glowByte = r.ReadByte();
+                    byte skateByte = r.ReadByte();
+                    byte ext2 = r.ReadByte();
 
                     c.Pos = new Vec2(x, y);
                     c.Facing = fa * (float)Math.PI / 10000f;
@@ -215,6 +241,7 @@ namespace LaoWu.Core
                     bool onTree = (ext & 2) != 0;
                     if (playDead) c.State = CatState.PlayDead;
                     else if (onTree) { c.State = CatState.Perch; c.PerchPropId = -1; }
+                    else if ((ext2 & 8) != 0 || airByte > 0) c.State = CatState.Airborne;
                     else if (action) c.State = (busy != (byte)BusyKind.Groom && busy != (byte)BusyKind.Nap) ? CatState.Using : CatState.Grooming;
                     else if (inBox) c.State = CatState.InBox;
                     else if (reflex != 0) c.State = CatState.Reflex;
@@ -235,7 +262,20 @@ namespace LaoWu.Core
                     c.HeavyWindup = (misc & 8) != 0 ? 0.1f : 0f;
                     c.SkillAnimTimer = (misc & 8) != 0 ? 0.1f : 0f;
                     c.ChewTimer = chewByte * 0.1f;
-                    c.Carry = (misc & 32) != 0 ? CarryKind.Bell : CarryKind.None;
+                    c.RhythmHits = rhythmHits;
+                    c.RhythmMisses = rhythmMisses;
+                    c.CarryPropId = carriedPropId == 255 ? -1 : carriedPropId;
+                    c.Carry = (misc & 32) != 0 ? CarryKind.Bell : (carriedPropId != 255 ? CarryKind.Prop : CarryKind.None);
+                    c.InvisTimer = invisByte * 0.1f;
+                    c.ClothTimer = clothByte * 0.1f;
+                    c.ClothGroomTimer = clothGroomByte * 0.1f;
+                    c.AirTimer = airByte * 0.1f;
+                    c.AirDuration = c.AirTimer > 0f ? Config.TrampolineAirTime : 0f;
+                    c.GlowTimer = glowByte * 0.1f;
+                    c.SkateDurability = skateByte;
+                    c.BalloonShield = (ext2 & 1) != 0;
+                    c.SkateRiding = (ext2 & 2) != 0;
+                    c.KnifeSpinning = (ext2 & 4) != 0;
                     c.HissTimer = (misc & 64) != 0 ? 0.1f : 0f;
                     c.YowlTimer = (misc & 128) != 0 ? 0.1f : 0f;
                     c.HitFlashTimer = 0f;
@@ -271,6 +311,7 @@ namespace LaoWu.Core
                     v.Pos = new Vec2(x, y);
                     v.Dir = new Vec2(dx, dy);
                     v.Parked = (parked & 1) != 0;
+                    v.Wrecked = (parked & 2) != 0;
                     v.Speed = v.Parked ? 0f : 1f;
                 }
 
@@ -309,9 +350,23 @@ namespace LaoWu.Core
                     p.Toppled = (state & 2) != 0;
                     p.Broken = (state & 4) != 0;
                     p.On = (state & 8) != 0;
+                    p.Bouncy = (state & 16) != 0;
+                    p.Respawning = (state & 32) != 0;
+                    p.Carried = (state & 64) != 0;
+                    p.InFlight = (state & 128) != 0;
                     p.Hp = hp;
                     p.Timer = timer * 0.1f;
                     p.Pos = new Vec2(px, py);
+                    p.CarrierId = -1;
+                }
+                for (int i = 0; i < Cats.Count; i++)
+                {
+                    Cat c = Cats[i];
+                    if (c.CarryPropId >= 0 && c.CarryPropId < Props.Count && c.Carry == CarryKind.Prop)
+                    {
+                        Props[c.CarryPropId].CarrierId = c.Id;
+                        Props[c.CarryPropId].Carried = true;
+                    }
                 }
 
                 int critterCount = r.ReadByte();
@@ -328,8 +383,11 @@ namespace LaoWu.Core
                         float cx = r.ReadSingle();
                         float cy = r.ReadSingle();
                         short cfa = r.ReadInt16();
+                        byte chp = r.ReadByte();
                         cr.Pos = new Vec2(cx, cy);
                         cr.Facing = cfa * (float)Math.PI / 10000f;
+                        cr.Hp = chp;
+                        cr.MaxHp = cr.Kind == CritterKind.GiantRat ? Config.GiantRatMaxHp : 1f;
                         cr.Active = true;
                     }
                     else

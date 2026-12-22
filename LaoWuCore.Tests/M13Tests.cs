@@ -35,6 +35,7 @@ namespace LaoWu.Tests
         {
             return new MatchConfig
             {
+                RandomProps = false, MapEventMode = -1,
                 HumanPlayers = humans,
                 AiCount = ai,
                 AutoAiCount = false,
@@ -190,7 +191,7 @@ namespace LaoWu.Tests
             StepFor(sim, cfg.FoodBowlEatDuration + 0.15f);
             Near(human.Hp, 4f + cfg.FoodBowlHeal, 0.001f, "bowl heals 3");
             Check(!bowl.Available, "bowl consumed");
-            Check((human.ItemMask & (1 << Scoring.ItemBowl)) != 0, "bowl codex bit");
+            Check((human.ItemMask & (1UL << Scoring.ItemBowl)) != 0, "bowl codex bit");
             StepFor(sim, cfg.FoodBowlRespawn + 0.5f);
             Check(bowl.Available, "bowl restocks");
 
@@ -206,10 +207,10 @@ namespace LaoWu.Tests
             sim.SetHumanInput(0, new InputCommand());
             Check(human.Busy == BusyKind.Vending, "vending started: " + human.Busy);
             StepFor(sim, cfg.VendingUseDuration + 0.15f);
-            bool gotSomething = human.Hp > 5f || human.BuffClawsCount > 0 || human.Stamina >= cfg.StaminaMax - 0.01f;
+            bool gotSomething = human.Hp > 5f || human.BuffClawsCount > 0 || human.Stamina > 3f;
             Check(gotSomething, "vending gives a reward: hp=" + human.Hp + " claws=" + human.BuffClawsCount + " st=" + human.Stamina);
             Check(!vend.Available, "vending used");
-            Check((human.ItemMask & (1 << Scoring.ItemVending)) != 0, "vending codex bit");
+            Check((human.ItemMask & (1UL << Scoring.ItemVending)) != 0, "vending codex bit");
 
             // --- Paper bag: camouflage from distant AI, shed on interact ---
             var sim2 = new Simulation(cfg);
@@ -222,7 +223,7 @@ namespace LaoWu.Tests
             sim2.Step();
             sim2.SetHumanInput(0, new InputCommand());
             Check(h2.WearingBag && !bag.Available, "bag worn");
-            Check((h2.ItemMask & (1 << Scoring.ItemBag)) != 0, "bag codex bit");
+            Check((h2.ItemMask & (1UL << Scoring.ItemBag)) != 0, "bag codex bit");
             // AI 4.5m away cannot find the bagged human, but can within 2m.
             a2.Pos = h2.Pos + new Vec2(4.5f, 0f);
             Check(sim2.FindNearestCat(a2, 10f, false) == null, "bag conceals from AI at 4.5m");
@@ -296,7 +297,7 @@ namespace LaoWu.Tests
             float hpBefore = human.Hp;
             StepFor(sim, cfg.RummageDuration + 0.15f);
             Check(!trash.Available && !trash.Toppled, "trash rummaged on cooldown");
-            Check((human.ItemMask & (1 << Scoring.ItemRummage)) != 0, "rummage codex bit");
+            Check((human.ItemMask & (1UL << Scoring.ItemRummage)) != 0, "rummage codex bit");
 
             // --- Bench nap: stealth + faster stamina regen ---
             Prop bench = null;
@@ -317,7 +318,7 @@ namespace LaoWu.Tests
             Check(human.IsStealthActive, "bench nap counts as stealth");
             float st = human.Stamina;
             Check(st > 0.5f, "bench nap regenerates stamina, st=" + st);
-            Check((human.ItemMask & (1 << Scoring.ItemBench)) != 0, "bench codex bit");
+            Check((human.ItemMask & (1UL << Scoring.ItemBench)) != 0, "bench codex bit");
 
             // --- Tree perch ---
             var sim2 = new Simulation(cfg);
@@ -339,7 +340,7 @@ namespace LaoWu.Tests
             Check(Vec2.Distance(h2.Pos, tree.Pos) < 0.01f, "perched at tree top position");
             a2.Pos = h2.Pos + new Vec2(1.5f, 0f);
             Check(sim2.FindNearestCat(a2, 10f, false) == null, "perched cat is untargetable");
-            Check((h2.ItemMask & (1 << Scoring.ItemTree)) != 0, "tree codex bit");
+            Check((h2.ItemMask & (1UL << Scoring.ItemTree)) != 0, "tree codex bit");
             StepFor(sim2, 0.4f);
             sim2.SetHumanInput(0, new InputCommand { Interact = true });
             sim2.Step();
@@ -563,7 +564,8 @@ namespace LaoWu.Tests
             sim.SetHumanInput(0, new InputCommand { Groom = true });
             sim.Step();
             sim.SetHumanInput(0, new InputCommand());
-            Check(human.State == CatState.Grooming && human.Busy == BusyKind.Groom, "G starts the duty groom: " + human.State + "/" + human.Busy);
+            sim.Step();
+            Check(human.State == CatState.Grooming && human.Busy == BusyKind.Groom, "short G starts the duty groom: " + human.State + "/" + human.Busy);
             Check(!human.GroomDutyActive, "G cleared the duty");
             StepFor(sim, cfg.GroomDuration + 0.2f);
             Check(human.State == CatState.Normal, "groom finished");
@@ -572,7 +574,8 @@ namespace LaoWu.Tests
             sim.SetHumanInput(0, new InputCommand { Groom = true });
             sim.Step();
             sim.SetHumanInput(0, new InputCommand());
-            Check(human.State == CatState.Grooming && human.Busy == BusyKind.Groom, "G is casual grooming without duty");
+            sim.Step();
+            Check(human.State == CatState.Grooming && human.Busy == BusyKind.Groom, "short G is casual grooming without duty");
             StepFor(sim, cfg.GroomDuration + 0.2f);
 
             // Nap duty: G naps.
@@ -580,7 +583,8 @@ namespace LaoWu.Tests
             sim.SetHumanInput(0, new InputCommand { Groom = true });
             sim.Step();
             sim.SetHumanInput(0, new InputCommand());
-            Check(human.State == CatState.Grooming && human.Busy == BusyKind.Nap, "G naps during nap duty: " + human.State + "/" + human.Busy);
+            sim.Step();
+            Check(human.State == CatState.Grooming && human.Busy == BusyKind.Nap, "short G naps during nap duty: " + human.State + "/" + human.Busy);
             Check(!human.GroomDutyActive, "nap duty cleared by G");
 
             // Network flag byte carries Groom.

@@ -42,6 +42,9 @@ namespace LaoWu.Game
         private readonly List<MeshRenderer> _ringPool = new List<MeshRenderer>();
         private MeshRenderer _zoneFill;
         private MeshRenderer _zoneRing;
+        private MeshRenderer _zoneSpark;
+        private bool _sawWalkingFish;
+        private bool _argFishFeast;
         private readonly List<LineRenderer> _gazeLines = new List<LineRenderer>();
 
         private sealed class LightView
@@ -82,6 +85,48 @@ namespace LaoWu.Game
         private float[] _lastPropHp;
         private bool[] _propPrevAvail;
         private bool[] _propPrevOn;
+        private bool[] _propPrevInFlight;
+        private bool[] _propPrevRespawning;
+        private float[] _propTrailTimer;
+        private MeshRenderer _waterBeam;
+        private MeshRenderer _waterSplash;
+        private float _waterBeamTimer;
+        private MeshRenderer _radarRing;
+        private MeshRenderer _radarRing2;
+
+        // Large-scale events & destructible world
+        private Transform[] _buildingViews;
+        private ulong _shownBuildingMask;
+        private Transform _trainRoot;
+        private Transform _trackRoot;
+        private MeshRenderer _trackBlink;
+        private Transform _tornadoRoot;
+        private readonly List<Transform> _tornadoSegs = new List<Transform>();
+        private readonly List<GameObject> _rubble = new List<GameObject>();
+        private MapEventKind _lastEventKind = MapEventKind.None;
+        private float _eventFxTimer;
+        private int _argAggro = -1;
+        private int _argPenalty = -1;
+        private int _argGive = -1;
+        private string _demoKind = null;
+        private string _reelName = null;
+        private string _clipOut = null;
+        private int _clipFrames = 0;
+        private int _clipHold = 0;
+        private int _clipFrame = 0;
+        private int _reelTickCount = 0;
+        private int _reelSeed = -1;
+        private float _reelTime = -1f;
+        private bool _hasReelPos;
+        private Vec2 _reelPos;
+        private bool _reelFlagA;
+        private bool _reelFlagB;
+        private int _argTimeFlow = -1;
+        private int _argMapEvents = -1;
+        private int _argTrain = -1;
+        private bool _argRat;
+        private bool _argTornado;
+        private bool _argShower;
 
         private struct EnvKey
         {
@@ -91,6 +136,7 @@ namespace LaoWu.Game
         private static readonly EnvKey EnvDusk = new EnvKey { night = 0.06f, bgR = 0.17f, bgG = 0.10f, bgB = 0.16f, dr = 0.16f, dg = 0.07f, db = 0.2f, da = 0.58f, radius = 8.4f, soft = 0.5f, inner = 0f };
         private static readonly EnvKey EnvNight = new EnvKey { night = 0.34f, bgR = 0.02f, bgG = 0.035f, bgB = 0.09f, dr = 0.01f, dg = 0.02f, db = 0.06f, da = 0.86f, radius = 6.4f, soft = 0.42f, inner = 0f };
         private static readonly EnvKey EnvMidnight = new EnvKey { night = 0.92f, bgR = 0.01f, bgG = 0.06f, bgB = 0.07f, dr = 0f, dg = 0.05f, db = 0.08f, da = 0.9f, radius = 5.4f, soft = 0.42f, inner = 0.07f };
+        private static readonly EnvKey EnvDawn = new EnvKey { night = 0.02f, bgR = 0.23f, bgG = 0.16f, bgB = 0.15f, dr = 0.28f, dg = 0.15f, db = 0.1f, da = 0.2f, radius = 12f, soft = 0.46f, inner = 0.02f };
         private bool _useTouchUi;
         private float _acc;
         private float _clientAlpha;
@@ -168,6 +214,25 @@ namespace LaoWu.Game
                 _cfg = Session.Config;
             }
 
+            if (_argAggro >= 0) _cfg.AiAggressionMode = _argAggro;
+            if (_argTimeFlow >= 0) _cfg.TimeFlowMode = _argTimeFlow;
+            if (_argMapEvents >= 0) _cfg.MapEventMode = _argMapEvents;
+            if (_isPractice && _argPenalty >= 0) _cfg.RuleViolationPenalty = Mathf.Clamp(_argPenalty, 0, 3);
+            if (!string.IsNullOrEmpty(_demoKind)) _cfg.StartCountdown = 0f;
+            if (!string.IsNullOrEmpty(_reelName))
+            {
+                _cfg.StartCountdown = 0f;
+                _cfg.AiAggressionMode = 2;
+                _cfg.TimeFlowMode = 0;
+                _cfg.MapEventMode = -1;
+                _cfg.FirstRuleDelay = 99999f;
+                _cfg.RuleInterval = 99999f;
+                _cfg.LightSpawnInterval = 99999f;
+                _cfg.CritterSpawnInterval = 99999f;
+                _cfg.CritterMax = 0;
+                if (_reelSeed > 0) _cfg.Seed = _reelSeed;
+                if (_reelName == "rules_prep") { _cfg.FirstRuleDelay = 0.45f; _cfg.RuleInterval = 99999f; }
+            }
             if (!string.IsNullOrEmpty(_smokeOut)) _cfg.StartCountdown = 0f;
             if (!string.IsNullOrEmpty(_promoDir))
             {
@@ -189,6 +254,33 @@ namespace LaoWu.Game
                 _sim.DebugTeleportHuman(0, _teleportPos);
                 _localHuman = _sim.FindHuman(0);
             }
+            if (_isPractice && _sim != null)
+            {
+                if (_argGive >= 0)
+                {
+                    _sim.DebugGiveCarried(0, (PropType)_argGive);
+                    _localHuman = _sim.FindHuman(0);
+                }
+                ApplyDemoSetup();
+                if (_argTrain >= 0) _sim.DebugTriggerTrain(_argTrain);
+                if (_argRat && _localHuman != null) _sim.DebugSpawnGiantRat(_localHuman.Pos + new Vec2(6f, 0f));
+                if (_argTornado) _sim.DebugTriggerTornado(_localHuman != null ? _localHuman.Pos + new Vec2(3f, 0f) : new Vec2(3f, 0f));
+                if (_argShower) _sim.DebugTriggerMeteorShower();
+                if (_argFishFeast) _sim.DebugTriggerFishFeast(_hasTeleport ? _teleportPos.X : float.NaN);
+            }
+            if (!string.IsNullOrEmpty(_clipOut))
+            {
+                Directory.CreateDirectory(_clipOut);
+                Time.captureFramerate = 30;
+                Application.targetFrameRate = 30;
+                QualitySettings.vSyncCount = 0;
+                if (_clipFrames <= 0) _clipFrames = 120;
+                _clipFrame = 0;
+                _promoEndFrames = 0;
+                GameObject dbg = GameObject.Find("DebugToggle");
+                if (dbg != null) dbg.SetActive(false);
+            }
+            if (!string.IsNullOrEmpty(_reelName) && _sim != null) ReelBegin();
             if (_localHuman != null) _smokeStart = _localHuman.Pos;
             _camTarget = _localHuman != null ? _localHuman.Pos : Vec2.Zero;
             SnapCamera();
@@ -218,7 +310,11 @@ namespace LaoWu.Game
                 if (dbgBtn != null) dbgBtn.SetActive(false);
             }
             if (HasArg("-showdebug")) _showDebug = true;
-            if (_isPractice && _sim != null && _testRule >= 1 && _testRule <= 10) _sim.DebugForceRule((RuleType)_testRule);
+            if (_isPractice && _sim != null && _testRule >= 1 && _testRule <= 13)
+            {
+                if (_testRule == 13) _sim.DebugForceRule(RuleType.IceRink, new Vec2(0f, 0f));
+                else _sim.DebugForceRule((RuleType)_testRule);
+            }
             TimeOfDay tod = CurrentTimeOfDay();
             ApplyEnvironment(tod);
             if (_view != null) _hud.UpdateHud(_view, _localHuman, _speedFactor, tod);
@@ -236,6 +332,34 @@ namespace LaoWu.Game
                 if (args[i] == "-promo" && i + 1 < args.Length) _promoDir = args[i + 1];
                 if (args[i] == "-testrule" && i + 1 < args.Length) int.TryParse(args[i + 1], out _testRule);
                 if (args[i] == "-timephase" && i + 1 < args.Length) int.TryParse(args[i + 1], out _debugTimePhase);
+                if (args[i] == "-aggro" && i + 1 < args.Length) int.TryParse(args[i + 1], out _argAggro);
+                if (args[i] == "-timeflow" && i + 1 < args.Length) int.TryParse(args[i + 1], out _argTimeFlow);
+                if (args[i] == "-mapevents" && i + 1 < args.Length) int.TryParse(args[i + 1], out _argMapEvents);
+                if (args[i] == "-penalty" && i + 1 < args.Length) int.TryParse(args[i + 1], out _argPenalty);
+                if (args[i] == "-give" && i + 1 < args.Length) int.TryParse(args[i + 1], out _argGive);
+                if (args[i] == "-m20demo" && i + 1 < args.Length) _demoKind = args[i + 1];
+                if (args[i] == "-reel" && i + 1 < args.Length) _reelName = args[i + 1];
+                if (args[i] == "-clipout" && i + 1 < args.Length) _clipOut = args[i + 1];
+                if (args[i] == "-clipframes" && i + 1 < args.Length) int.TryParse(args[i + 1], out _clipFrames);
+                if (args[i] == "-cliphold" && i + 1 < args.Length) int.TryParse(args[i + 1], out _clipHold);
+                if (args[i] == "-reelseed" && i + 1 < args.Length) int.TryParse(args[i + 1], out _reelSeed);
+                if (args[i] == "-reeltime" && i + 1 < args.Length) float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _reelTime);
+                if (args[i] == "-reelpos" && i + 1 < args.Length)
+                {
+                    string[] rp = args[i + 1].Split(',');
+                    float rx, ry;
+                    if (rp.Length == 2 && float.TryParse(rp[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out rx) &&
+                        float.TryParse(rp[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ry))
+                    {
+                        _hasReelPos = true;
+                        _reelPos = new Vec2(rx, ry);
+                    }
+                }
+                if (args[i] == "-train" && i + 1 < args.Length) int.TryParse(args[i + 1], out _argTrain);
+                if (args[i] == "-rat") _argRat = true;
+                if (args[i] == "-tornado") _argTornado = true;
+                if (args[i] == "-shower") _argShower = true;
+                if (args[i] == "-fishfeast") _argFishFeast = true;
                 if (args[i] == "-teleport" && i + 1 < args.Length)
                 {
                     string[] parts = args[i + 1].Split(',');
@@ -277,7 +401,7 @@ namespace LaoWu.Game
 
         private void BuildStaticWorld()
         {
-            World3D.Build(transform);
+            _buildingViews = World3D.Build(transform);
         }
 
         private void SetupUi()
@@ -372,6 +496,14 @@ namespace LaoWu.Game
             _lastPropHp = null;
             _propPrevAvail = null;
             _propPrevOn = null;
+            _propPrevInFlight = null;
+            _propPrevRespawning = null;
+            _propTrailTimer = null;
+            _waterBeam = null;
+            _waterSplash = null;
+            _waterBeamTimer = 0f;
+            _radarRing = null;
+            _radarRing2 = null;
             _vehicleViews = null;
             _critterViews.Clear();
             _lightViews.Clear();
@@ -379,7 +511,22 @@ namespace LaoWu.Game
             _gazeLines.Clear();
             _zoneFill = null;
             _zoneRing = null;
+            _zoneSpark = null;
+            _sawWalkingFish = false;
             _fur = null;
+            _trainRoot = null;
+            _trackRoot = null;
+            _trackBlink = null;
+            _tornadoRoot = null;
+            _tornadoSegs.Clear();
+            _rubble.Clear();
+            _shownBuildingMask = 0UL;
+            _lastEventKind = MapEventKind.None;
+            if (_buildingViews != null)
+            {
+                for (int i = 0; i < _buildingViews.Length; i++)
+                    if (_buildingViews[i] != null) _buildingViews[i].gameObject.SetActive(true);
+            }
         }
 
         private void OnRetry()
@@ -399,6 +546,14 @@ namespace LaoWu.Game
             _dynamicRoot = new GameObject("Dynamic3D");
             _dynamicRoot.transform.SetParent(transform, false);
             Transform root = _dynamicRoot.transform;
+            _shownBuildingMask = 0UL;
+            _lastEventKind = MapEventKind.None;
+            _eventFxTimer = 0f;
+            _rubble.Clear();
+            _tornadoSegs.Clear();
+            _trackRoot = CreateTrackView(root);
+            _trainRoot = CreateTrainView(root);
+            _tornadoRoot = CreateTornadoView(root);
 
             List<Cat> cats = _view.Cats;
             _catRigs = new CatRig3D[cats.Count];
@@ -419,12 +574,17 @@ namespace LaoWu.Game
             _lastPropHp = new float[props.Count];
             _propPrevAvail = new bool[props.Count];
             _propPrevOn = new bool[props.Count];
+            _propPrevInFlight = new bool[props.Count];
+            _propPrevRespawning = new bool[props.Count];
+            _propTrailTimer = new float[props.Count];
             for (int i = 0; i < props.Count; i++)
             {
                 _propViews[i] = PropView3D.Create(root, props[i]);
                 _lastPropHp[i] = props[i].Hp;
                 _propPrevAvail[i] = props[i].Available;
                 _propPrevOn[i] = props[i].On;
+                _propPrevInFlight[i] = props[i].InFlight;
+                _propPrevRespawning[i] = props[i].Respawning;
             }
 
             List<Vehicle> vehicles = _view.Vehicles;
@@ -447,6 +607,9 @@ namespace LaoWu.Game
             _zoneFill.enabled = false;
             _zoneRing = BlockKit.Part(root, "ZoneRing", BlockKit.Ring, new Color(1f, 0.2f, 0.15f, 0.85f), new Vector3(0f, 0.07f, 0f), Vector3.zero, new Vector3(1f, 1f, 1f), true);
             _zoneRing.enabled = false;
+            _zoneSpark = BlockKit.Part(root, "ZoneSpark", BlockKit.Ring, new Color(1f, 1f, 1f, 0.6f), new Vector3(0f, 0.075f, 0f), Vector3.zero, new Vector3(1f, 1f, 1f), true);
+            _zoneSpark.enabled = false;
+
 
             for (int i = 0; i < 64; i++)
             {
@@ -475,6 +638,17 @@ namespace LaoWu.Game
             _meteorFxRing.enabled = false;
             _lastMeteorTimer = 0f;
 
+            // M20: water column beam / hit splash + radar rings (radar only shown for the local player)
+            _waterBeam = BlockKit.Part(root, "WaterBeam", BlockKit.UnitBox, new Color(0.55f, 0.85f, 1f, 0.85f), new Vector3(0f, -10f, 0f), Vector3.zero, new Vector3(0.55f, 0.34f, 5.5f), true);
+            _waterBeam.enabled = false;
+            _waterSplash = BlockKit.Part(root, "WaterSplash", BlockKit.Ring, new Color(0.72f, 0.93f, 1f, 0.9f), new Vector3(0f, -10f, 0f), Vector3.zero, new Vector3(1f, 1f, 1f), true);
+            _waterSplash.enabled = false;
+            _waterBeamTimer = 0f;
+            _radarRing = BlockKit.Part(root, "RadarRing", BlockKit.Ring, new Color(0.3f, 1f, 0.6f, 0.8f), new Vector3(0f, -10f, 0f), Vector3.zero, new Vector3(1f, 1f, 1f), true);
+            _radarRing.enabled = false;
+            _radarRing2 = BlockKit.Part(root, "RadarPulse", BlockKit.Ring, new Color(0.3f, 1f, 0.6f, 0.6f), new Vector3(0f, -10f, 0f), Vector3.zero, new Vector3(1f, 1f, 1f), true);
+            _radarRing2.enabled = false;
+
             // Fur particle pool
             _fur = new FurParticle[FurPool];
             _furIdx = 0;
@@ -490,14 +664,12 @@ namespace LaoWu.Game
 
         private TimeOfDay CurrentTimeOfDay()
         {
-            if (_debugTimePhase >= 0 && _debugTimePhase <= 3) return (TimeOfDay)_debugTimePhase;
+            if (_debugTimePhase >= 0 && _debugTimePhase <= 4) return (TimeOfDay)_debugTimePhase;
             if (_view == null) return TimeOfDay.Day;
             float dur = _view.Config.MatchDuration;
-            float p = dur > 1f ? Mathf.Clamp01(_view.Time / dur) : 0f;
-            if (p < 0.30f) return TimeOfDay.Day;
-            if (p < 0.55f) return TimeOfDay.Dusk;
-            if (p < 0.80f) return TimeOfDay.Night;
-            return TimeOfDay.Midnight;
+            float raw = dur > 1f ? Mathf.Clamp01(_view.Time / dur) : 0f;
+            int flow = _view.Config != null ? _view.Config.TimeFlowMode : 0;
+            return DayCycle.PhaseAt(DayCycle.Progress(raw, flow));
         }
 
         private static float NightVisionAmount(TimeOfDay tod)
@@ -507,6 +679,7 @@ namespace LaoWu.Game
                 case TimeOfDay.Dusk: return 0.06f;
                 case TimeOfDay.Night: return 0.34f;
                 case TimeOfDay.Midnight: return 0.92f;
+                case TimeOfDay.Dawn: return 0.02f;
                 default: return 0f;
             }
         }
@@ -529,21 +702,32 @@ namespace LaoWu.Game
             if (_cam == null) return;
             float p = _view != null && _view.Config.MatchDuration > 1f ? Mathf.Clamp01(_view.Time / _view.Config.MatchDuration) : 0f;
             EnvKey k;
-            if (_debugTimePhase >= 0 && _debugTimePhase <= 3)
+            if (_debugTimePhase >= 0 && _debugTimePhase <= 4)
             {
-                k = _debugTimePhase == 0 ? EnvDay : (_debugTimePhase == 1 ? EnvDusk : (_debugTimePhase == 2 ? EnvNight : EnvMidnight));
+                switch (_debugTimePhase)
+                {
+                    case 0: k = EnvDay; break;
+                    case 1: k = EnvDusk; break;
+                    case 2: k = EnvNight; break;
+                    case 3: k = EnvMidnight; break;
+                    default: k = EnvDawn; break;
+                }
             }
             else
             {
-                // Smooth 6%-of-match transition windows around each boundary; the lit camera circle shrinks gradually.
-                const float w = 0.030f;
-                if (p < 0.30f - w) k = EnvDay;
-                else if (p < 0.30f + w) k = LerpEnv(EnvDay, EnvDusk, (p - (0.30f - w)) / (2f * w));
-                else if (p < 0.55f - w) k = EnvDusk;
-                else if (p < 0.55f + w) k = LerpEnv(EnvDusk, EnvNight, (p - (0.55f - w)) / (2f * w));
-                else if (p < 0.80f - w) k = EnvNight;
-                else if (p < 0.80f + w) k = LerpEnv(EnvNight, EnvMidnight, (p - (0.80f - w)) / (2f * w));
-                else k = EnvMidnight;
+                // 10-minute day: dusk 3:00, night 5:12, darkest 8:15, dawn 9:24..10:00 (time flow can speed/freeze/hold it).
+                int flow = _view != null && _view.Config != null ? _view.Config.TimeFlowMode : 0;
+                p = DayCycle.Progress(p, flow);
+                const float w = 0.022f;
+                if (p < DayCycle.DuskAt - w) k = EnvDay;
+                else if (p < DayCycle.DuskAt + w) k = LerpEnv(EnvDay, EnvDusk, (p - (DayCycle.DuskAt - w)) / (2f * w));
+                else if (p < DayCycle.NightAt - w) k = EnvDusk;
+                else if (p < DayCycle.NightAt + w) k = LerpEnv(EnvDusk, EnvNight, (p - (DayCycle.NightAt - w)) / (2f * w));
+                else if (p < DayCycle.MidnightAt - w) k = EnvNight;
+                else if (p < DayCycle.MidnightAt + w) k = LerpEnv(EnvNight, EnvMidnight, (p - (DayCycle.MidnightAt - w)) / (2f * w));
+                else if (p < DayCycle.DawnAt - w) k = EnvMidnight;
+                else if (p < DayCycle.DawnAt + w) k = LerpEnv(EnvMidnight, EnvDawn, (p - (DayCycle.DawnAt - w)) / (2f * w));
+                else k = EnvDawn;
             }
             Shader.SetGlobalFloat("_LaoWuNight", k.night);
             _cam.backgroundColor = new Color(k.bgR, k.bgG, k.bgB);
@@ -608,6 +792,24 @@ namespace LaoWu.Game
                     string ppath = Path.Combine(_promoDir, "f_" + _promoFrame.ToString("0000") + ".png");
                     ScreenCapture.CaptureScreenshot(ppath);
                     _promoFrame++;
+                }
+                else
+                {
+                    _promoEndFrames++;
+                    if (_promoEndFrames >= 4) Application.Quit(0);
+                }
+            }
+            if (!string.IsNullOrEmpty(_clipOut))
+            {
+                if (_clipFrame < _clipFrames)
+                {
+                    string cpath = Path.Combine(_clipOut, "f_" + _clipFrame.ToString("0000") + ".png");
+                    ScreenCapture.CaptureScreenshot(cpath);
+                    _clipFrame++;
+                }
+                else if (_clipFrame < _clipFrames + _clipHold)
+                {
+                    _clipFrame++;
                 }
                 else
                 {
@@ -765,7 +967,24 @@ namespace LaoWu.Game
             {
                 if (_promoDir != null) _input.Forced = PromoInput(_promoTime);
                 else if (_input.ForceCommand && HasArg("-autoplay")) _input.Forced = AutoPlayCommand();
-                _sim.SetHumanInput(0, _input.Read());
+                InputCommand demoCmd = _input.Read();
+                if (!string.IsNullOrEmpty(_reelName) && _localHuman != null && _sim != null)
+                {
+                    float rt = _clipFrame / 30f;
+                    ReelTick(rt);
+                    _sim.SetHumanInput(0, ReelCommand(rt));
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(_demoKind) && _localHuman != null && !_localHuman.Dead)
+                    {
+                        demoCmd = new InputCommand();
+                        if (_demoKind == "water") { if (((int)(_elapsed * 4f) % 2) == 0) demoCmd.Attack = true; }
+                        else if (_demoKind == "knife") { demoCmd.Attack = true; }
+                        else if (_demoKind == "banana" || _demoKind == "fire" || _demoKind == "throw") { if (_elapsed < 0.12f) demoCmd.Attack = true; }
+                    }
+                    _sim.SetHumanInput(0, demoCmd);
+                }
             }
             if (_sim == null) return;
 
@@ -788,6 +1007,7 @@ namespace LaoWu.Game
             TimeOfDay tod = CurrentTimeOfDay();
             ApplyEnvironment(tod);
             RenderWorld(alpha);
+            UpdateEventViews(Mathf.Min(Time.deltaTime, 0.1f), _animClock);
             UpdateCamera(alpha);
             _hud.UpdateHud(_view, _localHuman, _speedFactor, tod);
 
@@ -846,6 +1066,7 @@ namespace LaoWu.Game
             TimeOfDay tod = CurrentTimeOfDay();
             ApplyEnvironment(tod);
             RenderWorld(_clientAlpha);
+            UpdateEventViews(Mathf.Min(Time.deltaTime, 0.1f), _animClock);
             UpdateCamera(_clientAlpha);
             _hud.UpdateHud(_view, _localHuman, 1f, tod);
 
@@ -907,7 +1128,7 @@ namespace LaoWu.Game
 
         // ------------------------------------------------------------------ rendering & fx
 
-        private void SpawnFur(Vec2 pos, Color coat, int count)
+        private void SpawnFur(Vec2 pos, Color coat, int count, float baseY = 0.55f)
         {
             if (_fur == null) return;
             for (int k = 0; k < count; k++)
@@ -922,12 +1143,94 @@ namespace LaoWu.Game
                 f.Spin = 240f + (float)_fxRng.NextDouble() * 320f;
                 f.Axis = new Vector3((float)_fxRng.NextDouble() - 0.5f, (float)_fxRng.NextDouble() - 0.5f, (float)_fxRng.NextDouble() - 0.5f).normalized;
                 f.R.enabled = true;
-                f.R.transform.position = new Vector3(pos.X + ((float)_fxRng.NextDouble() - 0.5f) * 0.3f, 0.55f, pos.Y + ((float)_fxRng.NextDouble() - 0.5f) * 0.3f);
+                f.R.transform.position = new Vector3(pos.X + ((float)_fxRng.NextDouble() - 0.5f) * 0.3f, baseY, pos.Y + ((float)_fxRng.NextDouble() - 0.5f) * 0.3f);
                 f.R.transform.localScale = new Vector3(0.19f, 0.045f, 0.27f);
                 f.R.transform.rotation = Quaternion.Euler((float)_fxRng.NextDouble() * 180f, (float)_fxRng.NextDouble() * 360f, 0f);
                 // mix bright white/cream tufts so the shed fur reads clearly against any coat or ground
                 float light = k % 4 == 0 ? 0.75f + (float)_fxRng.NextDouble() * 0.25f : (float)_fxRng.NextDouble() * 0.35f;
                 BlockKit.SetColor(f.R, Color.Lerp(coat, Color.white, light));
+            }
+        }
+
+        private static Color PropFxColor(PropType t)
+        {
+            switch (t)
+            {
+                case PropType.WaterGun: return new Color(0.45f, 0.8f, 1f);
+                case PropType.Balloon: return new Color(1f, 0.5f, 0.66f);
+                case PropType.Firecracker: return new Color(1f, 0.55f, 0.22f);
+                case PropType.InvisibilityCloak: return new Color(0.72f, 0.9f, 1f);
+                case PropType.BananaPeel: return new Color(0.98f, 0.86f, 0.24f);
+                case PropType.ClothStrip: return new Color(0.96f, 0.9f, 0.86f);
+                case PropType.BouncyGlue: return new Color(0.34f, 0.9f, 0.72f);
+                case PropType.LongKnife: return new Color(0.86f, 0.9f, 0.96f);
+                case PropType.Radar: return new Color(0.35f, 0.95f, 0.6f);
+                case PropType.Skateboard: return new Color(1f, 0.58f, 0.24f);
+                default: return new Color(0.86f, 0.86f, 0.9f);
+            }
+        }
+
+        private void FireWaterBeam(Prop p, bool playSfx)
+        {
+            Cat carrier = p.CarrierId >= 0 && p.CarrierId < _view.Cats.Count ? _view.Cats[p.CarrierId] : null;
+            if (carrier == null) return;
+            Vec2 fdir = new Vec2(Mathf.Cos(carrier.Facing), Mathf.Sin(carrier.Facing));
+            Vec2 start = carrier.Pos + fdir * 0.55f;
+            float len = _cfg.WaterGunRange;
+            if (_waterBeam != null)
+            {
+                _waterBeam.enabled = true;
+                Vector3 dir3 = new Vector3(fdir.X, 0f, fdir.Y);
+                _waterBeam.transform.position = new Vector3(start.X, 0.52f, start.Y) + dir3 * (len * 0.5f);
+                _waterBeam.transform.rotation = Quaternion.LookRotation(dir3);
+                _waterBeam.transform.localScale = new Vector3(0.55f, 0.34f, len);
+                BlockKit.SetColor(_waterBeam, new Color(0.55f, 0.86f, 1f, 0.9f));
+            }
+            _waterBeamTimer = 0.26f;
+            // Hit splash at nearest cat along the water column (visual only).
+            Cat hit = null;
+            float bestD = len;
+            for (int k = 0; k < _view.Cats.Count; k++)
+            {
+                Cat t = _view.Cats[k];
+                if (t == carrier || t.Dead || t.IsUntargetable) continue;
+                Vec2 d = t.Pos - carrier.Pos;
+                float dist = d.Length;
+                if (dist > bestD || dist < 0.1f) continue;
+                float proj = Vec2.Dot(d, fdir);
+                if (proj < 0.1f) continue;
+                if (Mathf.Abs(d.X * fdir.Y - d.Y * fdir.X) > _cfg.WaterGunHalfWidth + _cfg.CatRadius) continue;
+                hit = t; bestD = dist;
+            }
+            if (_waterSplash != null)
+            {
+                _waterSplash.enabled = true;
+                Vec2 sp = hit != null ? hit.Pos : start + fdir * len;
+                _waterSplash.transform.position = new Vector3(sp.X, 0.09f, sp.Y);
+                _waterSplash.transform.rotation = Quaternion.identity;
+                _waterSplash.transform.localScale = new Vector3(1.1f, 1f, 1.1f);
+                BlockKit.SetColor(_waterSplash, new Color(0.72f, 0.93f, 1f, 0.9f));
+                SpawnFur(sp, new Color(0.55f, 0.86f, 1f), 8, 0.55f);
+            }
+            AddTrailPieces(carrier.Pos, fdir, new Color(0.62f, 0.88f, 1f, 0.85f), len);
+            SpawnFur(start, new Color(0.7f, 0.92f, 1f), 4, 0.55f);
+            if (playSfx && Sfx.Instance != null) Sfx.Instance.PlayHiss();
+            if (_localHuman != null && Vec2.Distance(_localHuman.Pos, carrier.Pos) < 10f)
+            {
+                _shakeTimer = Mathf.Max(_shakeTimer, 0.1f);
+                _shakeMag = Mathf.Max(_shakeMag, 0.12f);
+            }
+        }
+
+        private void AddTrailPieces(Vec2 from, Vec2 dir, Color color, float length)
+        {
+            // Color the ground streak between muzzle and hit point with temporary fur-pool pieces.
+            if (_fur == null || _fur.Length == 0) return;
+            for (int k = 0; k < 5; k++)
+            {
+                float along = length * (0.15f + 0.2f * k) + (float)_fxRng.NextDouble() * 0.3f;
+                Vec2 pos = from + dir * along;
+                SpawnFur(pos, color, 1, 0.42f + (float)_fxRng.NextDouble() * 0.25f);
             }
         }
 
@@ -937,14 +1240,48 @@ namespace LaoWu.Game
             bool prevAvail = _propPrevAvail[i];
             bool prevOn = _propPrevOn[i];
             float prevHp = _lastPropHp[i];
+            bool prevFlight = _propPrevInFlight != null && i < _propPrevInFlight.Length && _propPrevInFlight[i];
+            bool prevResp = _propPrevRespawning != null && i < _propPrevRespawning.Length && _propPrevRespawning[i];
+
+            // Generic projectile feeling: launch puff, colored trail, landing burst.
+            if (p.Type != PropType.Bell && p.Type != PropType.Frisbee)
+            {
+                Color tc = PropFxColor(p.Type);
+                if (p.InFlight)
+                {
+                    if (!prevFlight)
+                    {
+                        SpawnFur(p.Pos, tc, 5, 0.55f);
+                    }
+                    if (_propTrailTimer != null && i < _propTrailTimer.Length)
+                    {
+                        _propTrailTimer[i] -= Time.deltaTime;
+                        if (_propTrailTimer[i] <= 0f)
+                        {
+                            _propTrailTimer[i] = 0.028f;
+                            float hy = 0.55f + Mathf.Sin(Time.time * 14f + p.Id) * 0.25f;
+                            SpawnFur(p.Pos, tc, 1, hy);
+                        }
+                    }
+                }
+                else if (prevFlight)
+                {
+                    SpawnFur(p.Pos, tc, 12, 0.5f);
+                    SpawnFur(p.Pos, new Color(1f, 1f, 1f, 1f), 4, 0.55f);
+                    if (Sfx.Instance != null && p.Type != PropType.Firecracker) Sfx.Instance.PlayBell();
+                    if (_localHuman != null && Vec2.Distance(_localHuman.Pos, p.Pos) < 9f)
+                    {
+                        _shakeTimer = Mathf.Max(_shakeTimer, 0.1f);
+                        _shakeMag = Mathf.Max(_shakeMag, 0.12f);
+                    }
+                }
+            }
             switch (p.Type)
             {
                 case PropType.WaterGun:
                     if (p.Hp < prevHp - 0.5f)
                     {
-                        SpawnFur(p.Pos, new Color(0.45f, 0.76f, 1f), 10);
-                        SpawnFur(p.Pos, new Color(0.8f, 0.93f, 1f), 5);
-                        if (Sfx.Instance != null) Sfx.Instance.PlayHit();
+                        FireWaterBeam(p, true);
                     }
                     break;
                 case PropType.Rocket:
@@ -976,15 +1313,343 @@ namespace LaoWu.Game
                     if (prevAvail && !p.Available) SpawnFur(p.Pos, new Color(1f, 0.82f, 0.38f), 8);
                     break;
                 case PropType.Balloon:
-                    if (prevAvail && !p.Available) SpawnFur(p.Pos, new Color(1f, 0.5f, 0.66f), 10);
+                    if (p.Respawning && !prevResp)
+                    {
+                        SpawnFur(p.Pos, new Color(1f, 0.5f, 0.66f), 16);
+                        SpawnFur(p.Pos, new Color(1f, 0.9f, 0.94f), 8);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayMeow();
+                        if (_localHuman != null && Vec2.Distance(_localHuman.Pos, p.Pos) < 9f) { _shakeTimer = Mathf.Max(_shakeTimer, 0.14f); _shakeMag = Mathf.Max(_shakeMag, 0.16f); }
+                    }
+                    else if (prevAvail && !p.Available) SpawnFur(p.Pos, new Color(1f, 0.5f, 0.66f), 10);
+                    break;
+                case PropType.BananaPeel:
+                    if (p.Respawning && !prevResp && !prevFlight)
+                    {
+                        SpawnFur(p.Pos, new Color(0.98f, 0.86f, 0.24f), 14);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayHit();
+                    }
+                    break;
+                case PropType.InvisibilityCloak:
+                    if (p.Respawning && !prevResp && !prevFlight)
+                    {
+                        SpawnFur(p.Pos, new Color(0.72f, 0.9f, 1f), 14);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayBell();
+                    }
+                    break;
+                case PropType.Skateboard:
+                    if (p.Respawning && !prevResp)
+                    {
+                        SpawnFur(p.Pos, new Color(1f, 0.6f, 0.26f), 16);
+                        SpawnFur(p.Pos, new Color(0.3f, 0.3f, 0.34f), 6);
+                        if (Sfx.Instance != null) { Sfx.Instance.PlayHit(); Sfx.Instance.PlayHiss(); }
+                        if (_localHuman != null && Vec2.Distance(_localHuman.Pos, p.Pos) < 9f) { _shakeTimer = Mathf.Max(_shakeTimer, 0.16f); _shakeMag = Mathf.Max(_shakeMag, 0.18f); }
+                    }
                     break;
                 case PropType.Frisbee:
                     if (prevAvail && !p.Available) SpawnFur(p.Pos, new Color(1f, 0.62f, 0.26f), 6);
+                    break;
+                case PropType.Portal:
+                    if (prevAvail && !p.Available)
+                    {
+                        bool blue = (p.Id & 1) == 0;
+                        SpawnFur(p.Pos, blue ? new Color(0.35f, 0.78f, 1f) : new Color(1f, 0.58f, 0.24f), 12);
+                        SpawnFur(p.Pos, new Color(0.78f, 0.66f, 1f), 6);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayBell();
+                    }
+                    break;
+                case PropType.Trampoline:
+                    if (prevAvail && !p.Available)
+                    {
+                        SpawnFur(p.Pos, new Color(0.4f, 0.74f, 0.98f), 10);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayMeow();
+                    }
+                    break;
+                case PropType.Cannon:
+                    if (prevAvail && !p.Available)
+                    {
+                        SpawnFur(p.Pos, new Color(0.5f, 0.52f, 0.58f), 14);
+                        SpawnFur(p.Pos, new Color(1f, 0.68f, 0.3f), 8);
+                        if (Sfx.Instance != null) { Sfx.Instance.PlayHit(); Sfx.Instance.PlayHiss(); }
+                        if (_localHuman != null && Vec2.Distance(_localHuman.Pos, p.Pos) < 12f) { _shakeTimer = 0.2f; _shakeMag = 0.22f; }
+                    }
+                    break;
+                case PropType.BlackHole:
+                    if (prevAvail && !p.Available)
+                    {
+                        SpawnFur(p.Pos, new Color(0.55f, 0.3f, 0.9f), 12);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayYowl();
+                    }
+                    if (prevOn && !p.On && !p.Available)
+                    {
+                        SpawnFur(p.Pos, new Color(0.45f, 0.2f, 0.78f), 22);
+                        SpawnFur(p.Pos, new Color(0.86f, 0.74f, 1f), 10);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayHit();
+                        if (_localHuman != null && Vec2.Distance(_localHuman.Pos, p.Pos) < 14f) { _shakeTimer = 0.26f; _shakeMag = 0.28f; }
+                    }
+                    break;
+                case PropType.RainCloud:
+                    if (prevAvail && !p.Available) SpawnFur(p.Pos, new Color(0.55f, 0.72f, 0.95f), 10);
+                    if (prevOn && !p.On && !p.Available)
+                    {
+                        SpawnFur(p.Pos, new Color(1f, 0.94f, 0.42f), 20);
+                        SpawnFur(p.Pos, new Color(0.6f, 0.8f, 1f), 10);
+                        if (Sfx.Instance != null) { Sfx.Instance.PlayHit(); Sfx.Instance.PlayHiss(); }
+                        if (_localHuman != null && Vec2.Distance(_localHuman.Pos, p.Pos) < 12f) { _shakeTimer = 0.18f; _shakeMag = 0.2f; }
+                    }
+                    break;
+                case PropType.GiantFan:
+                    if (prevAvail && !p.Available)
+                    {
+                        SpawnFur(p.Pos, new Color(0.86f, 0.92f, 1f), 14);
+                        SpawnFur(p.Pos, new Color(0.72f, 0.86f, 1f), 8);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayHiss();
+                    }
+                    break;
+                case PropType.CatnipBomb:
+                    if (prevAvail && !p.Available)
+                    {
+                        SpawnFur(p.Pos, new Color(0.45f, 0.9f, 0.42f), 16);
+                        SpawnFur(p.Pos, new Color(1f, 0.62f, 0.82f), 10);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayMeow();
+                    }
+                    break;
+                case PropType.YarnBall:
+                    if (prevAvail && !p.Available)
+                    {
+                        SpawnFur(p.Pos, new Color(0.96f, 0.42f, 0.58f), 12);
+                        SpawnFur(p.Pos, new Color(0.98f, 0.82f, 0.46f), 6);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayHit();
+                    }
+                    break;
+                case PropType.Ufo:
+                    if (prevAvail && !p.Available)
+                    {
+                        SpawnFur(p.Pos, new Color(0.5f, 0.92f, 1f), 14);
+                        SpawnFur(p.Pos, new Color(1f, 0.9f, 0.4f), 8);
+                        if (Sfx.Instance != null) Sfx.Instance.PlayYowl();
+                    }
                     break;
             }
             _propPrevAvail[i] = p.Available;
             _propPrevOn[i] = p.On;
             _lastPropHp[i] = p.Hp;
+            if (_propPrevInFlight != null && i < _propPrevInFlight.Length) _propPrevInFlight[i] = p.InFlight;
+            if (_propPrevRespawning != null && i < _propPrevRespawning.Length) _propPrevRespawning[i] = p.Respawning;
+        }
+
+        // ------------------------------------------------------------------ map event views & destruction
+
+        private Transform CreateTrackView(Transform parent)
+        {
+            var go = new GameObject("EventTrack");
+            Transform t = go.transform;
+            t.SetParent(parent, false);
+            Color rail = new Color(0.56f, 0.52f, 0.46f);
+            Color tie = new Color(0.25f, 0.2f, 0.17f);
+            BlockKit.Part(t, "Bed", BlockKit.UnitBox, new Color(0.2f, 0.17f, 0.16f, 0.9f), new Vector3(0f, 0.065f, 0f), Vector3.zero, new Vector3(96f, 0.05f, 4.2f), true);
+            BlockKit.Part(t, "RailA", BlockKit.UnitBox, rail, new Vector3(0f, 0.12f, -0.85f), Vector3.zero, new Vector3(94f, 0.1f, 0.16f));
+            BlockKit.Part(t, "RailB", BlockKit.UnitBox, rail, new Vector3(0f, 0.12f, 0.85f), Vector3.zero, new Vector3(94f, 0.1f, 0.16f));
+            for (float x = -42f; x <= 42f; x += 3.2f)
+                BlockKit.Part(t, "Tie", BlockKit.UnitBox, tie, new Vector3(x, 0.1f, 0f), Vector3.zero, new Vector3(0.34f, 0.08f, 3.2f));
+            for (float z = -2.5f; z <= 2.5f; z += 1.25f)
+                for (float x = -40f; x <= 40f; x += 10f)
+                    BlockKit.Part(t, "Post", BlockKit.UnitBox, new Color(1f, 0.3f, 0.22f), new Vector3(x, 0.55f, z), Vector3.zero, new Vector3(0.2f, 0.9f, 0.2f));
+            _trackBlink = BlockKit.Part(t, "WarnBar", BlockKit.UnitBox, new Color(1f, 0.25f, 0.18f, 0.9f), new Vector3(0f, 1.12f, 2.5f), Vector3.zero, new Vector3(82f, 0.18f, 0.18f), true);
+            t.gameObject.SetActive(false);
+            return t;
+        }
+
+        private Transform CreateTrainView(Transform parent)
+        {
+            var go = new GameObject("EventTrain");
+            Transform t = go.transform;
+            t.SetParent(parent, false);
+            Color body = new Color(0.24f, 0.26f, 0.32f);
+            Color copper = new Color(0.62f, 0.2f, 0.18f);
+            Color stripe = new Color(0.95f, 0.72f, 0.22f);
+            Color dark = new Color(0.12f, 0.13f, 0.16f);
+            float[] zs = { -4.0f, 0f, 4.0f };
+            for (int i = 0; i < 3; i++)
+            {
+                float z = zs[i];
+                BlockKit.Part(t, "Body" + i, BlockKit.UnitBox, i == 2 ? copper : body, new Vector3(0f, 1.5f, z), Vector3.zero, new Vector3(2.9f, 2.1f, 3.4f));
+                BlockKit.Part(t, "Roof" + i, BlockKit.UnitBox, dark, new Vector3(0f, 2.66f, z), Vector3.zero, new Vector3(2.72f, 0.25f, 3.25f));
+                BlockKit.Part(t, "Skirt" + i, BlockKit.UnitBox, dark, new Vector3(0f, 0.45f, z), Vector3.zero, new Vector3(2.72f, 0.5f, 3.3f));
+                BlockKit.Part(t, "Stripe" + i, BlockKit.UnitBox, stripe, new Vector3(0f, 1.36f, z), Vector3.zero, new Vector3(2.97f, 0.26f, 3.44f));
+                for (int w = 0; w < 4; w++)
+                {
+                    float wx = (w % 2 == 0 ? 1f : -1f) * 1.16f;
+                    float wz = z + (w < 2 ? 1.0f : -1.0f);
+                    BlockKit.Part(t, "Wheel", BlockKit.Cylinder, dark, new Vector3(wx, 0.34f, wz), new Vector3(0f, 0f, 90f), new Vector3(0.55f, 0.18f, 0.55f));
+                }
+                BlockKit.Part(t, "WinL", BlockKit.UnitBox, new Color(1f, 0.93f, 0.62f), new Vector3(-1.47f, 1.95f, z), Vector3.zero, new Vector3(0.05f, 0.5f, 2.2f));
+                BlockKit.Part(t, "WinR", BlockKit.UnitBox, new Color(1f, 0.93f, 0.62f), new Vector3(1.47f, 1.95f, z), Vector3.zero, new Vector3(0.05f, 0.5f, 2.2f));
+            }
+            BlockKit.Part(t, "Chimney", BlockKit.Cylinder, dark, new Vector3(0f, 3.15f, 4.35f), Vector3.zero, new Vector3(0.58f, 0.9f, 0.58f));
+            BlockKit.Part(t, "ChimneyTop", BlockKit.Cylinder, stripe, new Vector3(0f, 3.63f, 4.35f), Vector3.zero, new Vector3(0.72f, 0.14f, 0.72f));
+            BlockKit.Part(t, "Lamp", BlockKit.UnitBox, new Color(1f, 0.95f, 0.62f), new Vector3(0f, 2.12f, 5.74f), Vector3.zero, new Vector3(0.62f, 0.46f, 0.18f));
+            BlockKit.Part(t, "Plow", BlockKit.UnitBox, stripe, new Vector3(0f, 0.52f, 5.76f), new Vector3(20f, 0f, 0f), new Vector3(2.72f, 0.72f, 0.42f));
+            t.gameObject.SetActive(false);
+            return t;
+        }
+
+        private Transform CreateTornadoView(Transform parent)
+        {
+            var go = new GameObject("EventTornado");
+            Transform t = go.transform;
+            t.SetParent(parent, false);
+            Color[] cols = { new Color(0.24f, 0.25f, 0.3f, 0.86f), new Color(0.38f, 0.4f, 0.46f, 0.82f), new Color(0.52f, 0.54f, 0.6f, 0.78f) };
+            for (int i = 0; i < 7; i++)
+            {
+                float y = 0.6f + i * 1.15f;
+                float d = 1.7f + i * 0.62f;
+                var seg = new GameObject("Seg" + i).transform;
+                seg.SetParent(t, false);
+                seg.localPosition = new Vector3(0f, y, 0f);
+                BlockKit.Part(seg, "Ring", BlockKit.Cylinder, cols[i % 3], Vector3.zero, Vector3.zero, new Vector3(d, 0.92f, d), true);
+                BlockKit.Part(seg, "Arm", BlockKit.UnitBox, new Color(0.72f, 0.7f, 0.64f, 0.78f), new Vector3(d * 0.36f, 0f, 0f), new Vector3(0f, 0f, 18f), new Vector3(d * 0.3f, 0.55f, 0.22f), true);
+                _tornadoSegs.Add(seg);
+            }
+            BlockKit.Part(t, "Debris", BlockKit.Disc, new Color(0.2f, 0.18f, 0.16f, 0.7f), new Vector3(0f, 0.07f, 0f), Vector3.zero, new Vector3(7.6f, 1f, 7.6f), true);
+            t.gameObject.SetActive(false);
+            return t;
+        }
+
+        private void SpawnRubble(int idx)
+        {
+            if (_dynamicRoot == null) return;
+            RectA b = Arena.Buildings[idx];
+            var go = new GameObject("Rubble" + idx);
+            go.transform.SetParent(_dynamicRoot.transform, false);
+            go.transform.localPosition = new Vector3(b.X, 0f, b.Y);
+            var rng = new System.Random(777 + idx * 131);
+            Color[] cols = { new Color(0.54f, 0.5f, 0.46f), new Color(0.68f, 0.6f, 0.5f), new Color(0.44f, 0.4f, 0.38f), new Color(0.6f, 0.42f, 0.34f) };
+            for (int i = 0; i < 10; i++)
+            {
+                float x = ((float)rng.NextDouble() - 0.5f) * b.W * 0.72f;
+                float z = ((float)rng.NextDouble() - 0.5f) * b.H * 0.72f;
+                float sx = 0.5f + (float)rng.NextDouble() * 1.15f;
+                float sy = 0.22f + (float)rng.NextDouble() * 0.55f;
+                float sz = 0.5f + (float)rng.NextDouble() * 1.15f;
+                BlockKit.Part(go.transform, "Debris" + i, BlockKit.UnitBox, cols[i % cols.Length], new Vector3(x, sy * 0.5f, z),
+                    new Vector3(((float)rng.NextDouble() - 0.5f) * 28f, ((float)rng.NextDouble() - 0.5f) * 50f, ((float)rng.NextDouble() - 0.5f) * 28f), new Vector3(sx, sy, sz));
+            }
+            BlockKit.Part(go.transform, "Dust", BlockKit.Disc, new Color(0.62f, 0.58f, 0.52f, 0.22f), new Vector3(0f, 0.06f, 0f), Vector3.zero, new Vector3(b.W * 1.15f, 1f, b.H * 1.15f), true);
+            _rubble.Add(go);
+        }
+
+        private void UpdateEventViews(float dt, float time)
+        {
+            if (_view == null) return;
+            ulong mask = _view.BuildingDownMask;
+            ulong fresh = mask & ~_shownBuildingMask;
+            if (fresh != 0UL)
+            {
+                float nearest = float.MaxValue;
+                for (int i = 0; i < Arena.Buildings.Length && i < 64; i++)
+                {
+                    if ((fresh & (1UL << i)) == 0) continue;
+                    if (_buildingViews != null && i < _buildingViews.Length && _buildingViews[i] != null) _buildingViews[i].gameObject.SetActive(false);
+                    SpawnRubble(i);
+                    Vec2 bc = new Vec2(Arena.Buildings[i].X, Arena.Buildings[i].Y);
+                    SpawnFur(bc, new Color(0.62f, 0.58f, 0.54f), 16);
+                    SpawnFur(bc, new Color(0.78f, 0.52f, 0.36f), 10);
+                    if (_localHuman != null) nearest = Mathf.Min(nearest, Vec2.Distance(_localHuman.Pos, bc));
+                }
+                _shownBuildingMask |= fresh;
+                if (nearest < 22f) { _shakeTimer = 0.45f; _shakeMag = 0.42f; }
+                if (Sfx.Instance != null) { Sfx.Instance.PlayHit(); Sfx.Instance.PlayHiss(); }
+            }
+            else _shownBuildingMask = mask;
+
+            bool fishOn = false;
+            for (int i = 0; i < _view.Critters.Count; i++)
+            {
+                Critter cr = _view.Critters[i];
+                if (cr.Active && cr.Kind == CritterKind.WalkingFish) { fishOn = true; break; }
+            }
+            if (fishOn && !_sawWalkingFish)
+            {
+                if (Sfx.Instance != null) { Sfx.Instance.PlayYowl(); Sfx.Instance.PlayMeow(); }
+                _shakeTimer = 0.25f;
+                _shakeMag = 0.2f;
+            }
+            _sawWalkingFish = fishOn;
+
+            MapEventKind ev = _view.MapEvent;
+            if (ev != _lastEventKind)
+            {
+                if (ev == MapEventKind.Train)
+                {
+                    if (Sfx.Instance != null) { Sfx.Instance.PlayYowl(); Sfx.Instance.PlayHiss(); }
+                    _shakeTimer = 0.3f;
+                    _shakeMag = 0.25f;
+                }
+                else if (ev == MapEventKind.Tornado)
+                {
+                    if (Sfx.Instance != null) { Sfx.Instance.PlayHiss(); Sfx.Instance.PlayYowl(); }
+                    _shakeTimer = 0.25f;
+                    _shakeMag = 0.22f;
+                }
+                _lastEventKind = ev;
+            }
+
+            bool trainOn = ev == MapEventKind.Train && _trainRoot != null;
+            if (_trainRoot != null && _trainRoot.gameObject.activeSelf != trainOn) _trainRoot.gameObject.SetActive(trainOn);
+            if (_trackRoot != null && _trackRoot.gameObject.activeSelf != trainOn) _trackRoot.gameObject.SetActive(trainOn);
+            if (trainOn)
+            {
+                Vec2 pos = _view.MapEventPos;
+                Vec2 to = _view.MapEventTarget - pos;
+                Vec2 dir = to.SqrLength > 0.01f ? to.Normalized : new Vec2(1f, 0f);
+                float yaw = Mathf.Atan2(dir.X, dir.Y) * Mathf.Rad2Deg;
+                bool moving = _view.MapEventWarn <= 0f;
+                float sh = moving ? 0.045f : 0.015f;
+                _trainRoot.position = new Vector3(pos.X + Mathf.Sin(time * 41f) * sh, 0f, pos.Y + Mathf.Cos(time * 37f) * sh);
+                _trainRoot.rotation = Quaternion.Euler(0f, yaw, 0f);
+                _trackRoot.position = new Vector3(0f, 0f, _view.MapEventTarget.Y);
+                if (_trackBlink != null)
+                {
+                    bool blink = Mathf.Sin(time * 9f) > 0f;
+                    BlockKit.SetColor(_trackBlink, blink ? new Color(1f, 0.25f, 0.18f, 0.95f) : new Color(1f, 0.85f, 0.3f, 0.75f));
+                }
+                _eventFxTimer -= dt;
+                if (moving && _eventFxTimer <= 0f)
+                {
+                    _eventFxTimer = 0.05f;
+                    SpawnFur(pos, new Color(0.56f, 0.55f, 0.57f), 2);
+                    SpawnFur(pos, new Color(0.86f, 0.6f, 0.38f), 1);
+                    if (_localHuman != null && Vec2.Distance(_localHuman.Pos, pos) < 18f)
+                    {
+                        _shakeTimer = Mathf.Max(_shakeTimer, 0.08f);
+                        _shakeMag = Mathf.Max(_shakeMag, 0.16f);
+                    }
+                }
+            }
+
+            bool tornadoOn = ev == MapEventKind.Tornado && _tornadoRoot != null;
+            if (_tornadoRoot != null && _tornadoRoot.gameObject.activeSelf != tornadoOn) _tornadoRoot.gameObject.SetActive(tornadoOn);
+            if (tornadoOn)
+            {
+                Vec2 pos = _view.MapEventPos;
+                float warn = _view.MapEventWarn;
+                float grow = warn > 0f ? Mathf.Clamp01(1f - warn / 1.6f) : 1f;
+                float scale = 0.25f + 0.75f * grow;
+                _tornadoRoot.position = new Vector3(pos.X, 0f, pos.Y);
+                _tornadoRoot.localScale = new Vector3(scale, scale, scale);
+                for (int i = 0; i < _tornadoSegs.Count; i++)
+                {
+                    _tornadoSegs[i].localRotation = Quaternion.Euler(0f, time * (200f + i * 55f) * (i % 2 == 0 ? 1f : -1f), 0f);
+                    _tornadoSegs[i].localPosition = new Vector3(Mathf.Sin(time * 7f + i) * 0.28f, 0.6f + i * 1.15f, Mathf.Cos(time * 6f + i * 1.4f) * 0.28f);
+                }
+                _eventFxTimer -= dt;
+                if (warn <= 0f && _eventFxTimer <= 0f)
+                {
+                    _eventFxTimer = 0.08f;
+                    float ang = time * 4f;
+                    SpawnFur(new Vec2(pos.X + Mathf.Cos(ang) * 2.4f, pos.Y + Mathf.Sin(ang) * 2.4f), new Color(0.62f, 0.6f, 0.56f), 2);
+                }
+            }
         }
 
         private void UpdateMeteorView(float dt)
@@ -1082,6 +1747,29 @@ namespace LaoWu.Game
             float animTime = _animClock;
 
             List<Cat> cats = _view.Cats;
+            List<Prop> allProps = _view.Props;
+            if (_propViews != null && allProps.Count > _propViews.Length)
+            {
+                int oldLen = _propViews.Length;
+                Array.Resize(ref _propViews, allProps.Count);
+                Array.Resize(ref _lastPropHp, allProps.Count);
+                Array.Resize(ref _propPrevAvail, allProps.Count);
+                Array.Resize(ref _propPrevOn, allProps.Count);
+                Array.Resize(ref _propPrevInFlight, allProps.Count);
+                Array.Resize(ref _propPrevRespawning, allProps.Count);
+                Array.Resize(ref _propTrailTimer, allProps.Count);
+                Transform droot = _dynamicRoot.transform;
+                for (int i = oldLen; i < allProps.Count; i++)
+                {
+                    Prop np = allProps[i];
+                    _propViews[i] = PropView3D.Create(droot, np);
+                    _lastPropHp[i] = np.Hp;
+                    _propPrevAvail[i] = np.Available;
+                    _propPrevOn[i] = np.On;
+                    _propPrevInFlight[i] = np.InFlight;
+                    _propPrevRespawning[i] = np.Respawning;
+                }
+            }
 
             // --- HP drop detection => fur particles + hit sound ---
             for (int i = 0; i < _lastHp.Length && i < cats.Count; i++)
@@ -1112,7 +1800,18 @@ namespace LaoWu.Game
             for (int i = 0; i < _catRigs.Length && i < cats.Count; i++)
             {
                 Cat c = cats[i];
-                _catRigs[i].Update(c, _view.GetPrevCatPos(i), c.Pos, alpha, rdt, time, animTime, animDt);
+                PropType carriedType = (PropType)0;
+                bool carriedLit = false;
+                if (c.Carry == CarryKind.Prop && c.CarryPropId >= 0 && c.CarryPropId < allProps.Count)
+                {
+                    Prop cp = allProps[c.CarryPropId];
+                    carriedType = cp.Type;
+                    carriedLit = cp.On;
+                }
+                float fade = 1f;
+                if (c.State == CatState.Airborne) fade = 0.34f;
+                else if (c.IsInvisible) fade = (_localHuman != null && c.Id == _localHuman.Id) ? 0.36f : 0.16f;
+                _catRigs[i].Update(c, _view.GetPrevCatPos(i), c.Pos, alpha, rdt, time, animTime, animDt, carriedType, carriedLit, fade);
 
                 // speech / sound cues driven by state transitions
                 bool atk = c.AttackAnimTimer > 0f;
@@ -1206,7 +1905,16 @@ namespace LaoWu.Game
             for (int i = 0; i < critters.Count; i++)
             {
                 Critter cr = critters[i];
-                if (i >= _critterViews.Count) _critterViews.Add(CritterView3D.Create(_dynamicRoot.transform, cr.Kind, cr.Id));
+                if (i >= _critterViews.Count)
+                {
+                    _critterViews.Add(CritterView3D.Create(_dynamicRoot.transform, cr.Kind, cr.Id));
+                    if (cr.Kind == CritterKind.GiantRat)
+                    {
+                        if (Sfx.Instance != null) { Sfx.Instance.PlayHiss(); Sfx.Instance.PlayYowl(); }
+                        _shakeTimer = 0.35f;
+                        _shakeMag = 0.4f;
+                    }
+                }
                 if (cr.Active) _critterViews[i].Update(cr, animTime);
                 else _critterViews[i].Hide();
             }
@@ -1240,10 +1948,12 @@ namespace LaoWu.Game
                 }
             }
 
-            // --- restricted zone / pond zone ---
-            bool zoneOn = (_view.ActiveRule == RuleType.RestrictedZone || _view.ActiveRule == RuleType.AwayFromPond) && _view.RuleTimeLeft > 0f;
+            // --- restricted zone / pond zone / ice rink ---
+            bool iceRule = _view.ActiveRule == RuleType.IceRink;
+            bool zoneOn = (_view.ActiveRule == RuleType.RestrictedZone || _view.ActiveRule == RuleType.AwayFromPond || iceRule) && _view.RuleTimeLeft > 0f;
             _zoneFill.enabled = zoneOn;
             _zoneRing.enabled = zoneOn;
+            if (_zoneSpark != null) _zoneSpark.enabled = zoneOn && iceRule;
             if (zoneOn)
             {
                 bool pond = _view.ActiveRule == RuleType.AwayFromPond;
@@ -1252,10 +1962,29 @@ namespace LaoWu.Game
                 _zoneFill.transform.position = zc + new Vector3(0f, 0.065f, 0f);
                 _zoneFill.transform.localScale = new Vector3(d, 1f, d);
                 float pulse = 0.18f + 0.07f * Mathf.Sin(time * 8f);
-                BlockKit.SetColor(_zoneFill, pond ? new Color(0.3f, 0.72f, 1f, pulse) : new Color(1f, 0.13f, 0.12f, pulse));
-                _zoneRing.transform.position = zc + new Vector3(0f, 0.07f, 0f);
-                _zoneRing.transform.localScale = new Vector3(d, 1f, d);
-                BlockKit.SetColor(_zoneRing, pond ? new Color(0.4f, 0.82f, 1f, 0.9f) : new Color(1f, 0.2f, 0.15f, 0.88f));
+                if (iceRule)
+                {
+                    float sheen = 0.26f + 0.09f * Mathf.Sin(time * 3.2f);
+                    BlockKit.SetColor(_zoneFill, new Color(0.66f, 0.9f, 1f, sheen));
+                    _zoneRing.transform.position = zc + new Vector3(0f, 0.07f, 0f);
+                    _zoneRing.transform.localScale = new Vector3(d, 1f, d);
+                    BlockKit.SetColor(_zoneRing, new Color(0.86f, 0.97f, 1f, 0.95f));
+                    if (_zoneSpark != null)
+                    {
+                        float ss = d * (0.58f + 0.08f * Mathf.Sin(time * 2.4f));
+                        _zoneSpark.transform.position = zc + new Vector3(0f, 0.075f, 0f);
+                        _zoneSpark.transform.localScale = new Vector3(ss, 1f, ss);
+                        _zoneSpark.transform.localRotation = Quaternion.Euler(0f, time * 46f, 0f);
+                        BlockKit.SetColor(_zoneSpark, new Color(1f, 1f, 1f, 0.55f));
+                    }
+                }
+                else
+                {
+                    BlockKit.SetColor(_zoneFill, pond ? new Color(0.3f, 0.72f, 1f, pulse) : new Color(1f, 0.13f, 0.12f, pulse));
+                    _zoneRing.transform.position = zc + new Vector3(0f, 0.07f, 0f);
+                    _zoneRing.transform.localScale = new Vector3(d, 1f, d);
+                    BlockKit.SetColor(_zoneRing, pond ? new Color(0.4f, 0.82f, 1f, 0.9f) : new Color(1f, 0.2f, 0.15f, 0.88f));
+                }
             }
 
             // --- rings (own player / marked violators / taboo cat) ---
@@ -1264,6 +1993,50 @@ namespace LaoWu.Game
             {
                 Vec2 hp = Vec2.Lerp(_view.GetPrevCatPos(_localHuman.Id), _localHuman.Pos, alpha);
                 ri = PlaceRing(ri, hp, 1.05f + 0.05f * Mathf.Sin(time * 4f), new Color(1f, 1f, 1f, 0.85f));
+                // Radar ring: only computed/drawn for the local human's own view.
+                bool radarOn = _localHuman.Carry == CarryKind.Prop && _localHuman.CarryPropId >= 0 && _localHuman.CarryPropId < allProps.Count &&
+                               allProps[_localHuman.CarryPropId].Type == PropType.Radar;
+                if (radarOn)
+                {
+                    float nd = Scoring.NearestOtherHumanDistance(_view, _localHuman);
+                    float close = nd > 0f ? Mathf.Clamp01(1f - nd / Mathf.Max(1f, _cfg.RadarRange)) : 0f;
+                    float pulseSpeed = nd > 0f ? 2.6f + close * 9f : 1.4f;
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(time * pulseSpeed);
+                    Color rc = nd > 0f ? Color.Lerp(new Color(0.3f, 0.95f, 0.66f), new Color(1f, 0.26f, 0.2f), close) : new Color(0.4f, 0.72f, 0.82f);
+                    float ra = nd > 0f ? Mathf.Clamp01(0.42f + 0.45f * close + 0.2f * pulse) : 0.24f;
+                    rc.a = ra;
+                    if (_radarRing != null)
+                    {
+                        _radarRing.enabled = true;
+                        _radarRing.transform.position = new Vector3(hp.X, 0.072f, hp.Y);
+                        _radarRing.transform.localRotation = Quaternion.Euler(0f, time * (20f + close * 90f), 0f);
+                        float d1 = 1.3f + close * 2.6f + 0.22f * pulse;
+                        _radarRing.transform.localScale = new Vector3(d1, 1f, d1);
+                        BlockKit.SetColor(_radarRing, rc);
+                    }
+                    if (_radarRing2 != null)
+                    {
+                        _radarRing2.enabled = true;
+                        _radarRing2.transform.position = new Vector3(hp.X, 0.074f, hp.Y);
+                        _radarRing2.transform.localRotation = Quaternion.identity;
+                        float kk = Mathf.Repeat(time * pulseSpeed * 0.35f, 1f);
+                        float d2 = 1.0f + kk * (1.6f + close * 3.4f);
+                        _radarRing2.transform.localScale = new Vector3(d2, 1f, d2);
+                        Color rc2 = rc;
+                        rc2.a = ra * (1f - kk) * 0.8f;
+                        BlockKit.SetColor(_radarRing2, rc2);
+                    }
+                }
+                else
+                {
+                    if (_radarRing != null && _radarRing.enabled) _radarRing.enabled = false;
+                    if (_radarRing2 != null && _radarRing2.enabled) _radarRing2.enabled = false;
+                }
+            }
+            else
+            {
+                if (_radarRing != null && _radarRing.enabled) _radarRing.enabled = false;
+                if (_radarRing2 != null && _radarRing2.enabled) _radarRing2.enabled = false;
             }
             for (int i = 0; i < cats.Count && ri < _ringPool.Count; i++)
             {
@@ -1284,6 +2057,28 @@ namespace LaoWu.Game
             for (int i = ri; i < _ringPool.Count; i++)
             {
                 if (_ringPool[i].enabled) _ringPool[i].enabled = false;
+            }
+
+            // --- M20 water column fade ---
+            if (_waterBeamTimer > 0f)
+            {
+                _waterBeamTimer -= rdt;
+                if (_waterBeamTimer <= 0f)
+                {
+                    if (_waterBeam != null && _waterBeam.enabled) _waterBeam.enabled = false;
+                    if (_waterSplash != null && _waterSplash.enabled) _waterSplash.enabled = false;
+                }
+                else
+                {
+                    float wk = Mathf.Clamp01(_waterBeamTimer / 0.26f);
+                    if (_waterBeam != null && _waterBeam.enabled) BlockKit.SetColor(_waterBeam, new Color(0.55f, 0.86f, 1f, 0.9f * wk));
+                    if (_waterSplash != null && _waterSplash.enabled)
+                    {
+                        float ss = 1.1f + (1f - wk) * 1.4f;
+                        _waterSplash.transform.localScale = new Vector3(ss, 1f, ss);
+                        BlockKit.SetColor(_waterSplash, new Color(0.72f, 0.93f, 1f, 0.9f * wk));
+                    }
+                }
             }
 
             // --- gaze lines ---
@@ -1341,7 +2136,9 @@ namespace LaoWu.Game
             ApplyCameraTarget(_camTarget + _camLook, smooth);
             Vec2 visionPos = (_view != null && _localHuman != null && !_localHuman.Dead) ? _localHuman.Pos : _camTarget;
             _hud.SetVisionTarget(new Vector3(visionPos.X, 0.35f, visionPos.Y));
-            _hud.SetVisionRadiusFactor(_localHuman != null && _localHuman.WearingBag ? _cfg.PaperBagVisionFactor : 1f);
+            float visionFactor = _localHuman != null && _localHuman.WearingBag ? _cfg.PaperBagVisionFactor : 1f;
+            if (_localHuman != null && _localHuman.State == CatState.Airborne) visionFactor *= _cfg.TrampolineVisionFactor;
+            _hud.SetVisionRadiusFactor(visionFactor);
         }
 
         private void ApplyCameraTarget(Vec2 target, float smooth)
@@ -1454,6 +2251,39 @@ namespace LaoWu.Game
             if (GUILayout.Button("刷光点", _gButton)) _sim.DebugSpawnLight();
             if (GUILayout.Button("刷老鼠", _gButton)) _sim.DebugSpawnCritter();
             GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("自信音游", _gButton)) _sim.DebugForceRule(RuleType.RhythmCat);
+            if (GUILayout.Button("弹力极强", _gButton)) _sim.DebugForceRule(RuleType.BouncyProps);
+            if (GUILayout.Button("遛基场", _gButton)) _sim.DebugForceRule(RuleType.IceRink);
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(3f);
+            GUILayout.Label("M20 道具（直接叼到嘴里）", _gLabel);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("隐身衣", _gButton)) _sim.DebugGiveCarried(0, PropType.InvisibilityCloak);
+            if (GUILayout.Button("水枪", _gButton)) _sim.DebugGiveCarried(0, PropType.WaterGun);
+            if (GUILayout.Button("香蕉皮", _gButton)) _sim.DebugGiveCarried(0, PropType.BananaPeel);
+            if (GUILayout.Button("布条", _gButton)) _sim.DebugGiveCarried(0, PropType.ClothStrip);
+            if (GUILayout.Button("弹力胶", _gButton)) _sim.DebugGiveCarried(0, PropType.BouncyGlue);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("长刀", _gButton)) _sim.DebugGiveCarried(0, PropType.LongKnife);
+            if (GUILayout.Button("雷达", _gButton)) _sim.DebugGiveCarried(0, PropType.Radar);
+            if (GUILayout.Button("滑板", _gButton)) _sim.DebugGiveCarried(0, PropType.Skateboard);
+            if (GUILayout.Button("炸药", _gButton)) _sim.DebugGiveCarried(0, PropType.Firecracker);
+            if (GUILayout.Button("气球", _gButton)) _sim.DebugGiveCarried(0, PropType.Balloon);
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(3f);
+            GUILayout.Label("地图事件（主菜单【对局设置】可选 默认/更危险）", _gLabel);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("火车(北)", _gButton)) _sim.DebugTriggerTrain(0);
+            if (GUILayout.Button("火车(南)", _gButton)) _sim.DebugTriggerTrain(1);
+            if (GUILayout.Button("大老鼠", _gButton) && _localHuman != null) _sim.DebugSpawnGiantRat(_localHuman.Pos + new Vec2(6f, 0f));
+            if (GUILayout.Button("龙卷风", _gButton)) _sim.DebugTriggerTornado(_localHuman != null ? _localHuman.Pos + new Vec2(3f, 0f) : new Vec2(3f, 0f));
+            if (GUILayout.Button("陨石雨", _gButton)) _sim.DebugTriggerMeteorShower();
+            if (GUILayout.Button("海洋盛宴", _gButton)) _sim.DebugTriggerFishFeast();
+            GUILayout.EndHorizontal();
 
             GUILayout.Space(3f);
             GUILayout.Label("反射 / 玩家", _gLabel);
@@ -1479,6 +2309,7 @@ namespace LaoWu.Game
             if (GUILayout.Button("黄昏", _gButton)) _debugTimePhase = (int)TimeOfDay.Dusk;
             if (GUILayout.Button("夜晚", _gButton)) _debugTimePhase = (int)TimeOfDay.Night;
             if (GUILayout.Button("深夜", _gButton)) _debugTimePhase = (int)TimeOfDay.Midnight;
+            if (GUILayout.Button("黎明", _gButton)) _debugTimePhase = (int)TimeOfDay.Dawn;
             if (GUILayout.Button("自动", _gButton)) _debugTimePhase = -1;
             GUILayout.EndHorizontal();
 
@@ -1517,13 +2348,396 @@ namespace LaoWu.Game
             GUILayout.EndArea();
         }
 
+        private static bool RPulse(float t, float s, float d)
+        {
+            return t >= s && t < s + d;
+        }
+
+        private void ReelBegin()
+        {
+            if (_sim == null) return;
+            _sim.Config.StartCountdown = 0f;
+            _sim.Config.AiAggressionMode = 2;
+            _sim.Config.TimeFlowMode = 0;
+            _sim.Config.MapEventMode = -1;
+            if (_hasReelPos) _sim.DebugTeleportHuman(0, _reelPos);
+            _localHuman = _sim.FindHuman(0);
+            if (_reelTime >= 0f) _sim.DebugSetTime(_reelTime);
+            if (_localHuman != null) _localHuman.Facing = 0f;
+            _reelFlagA = false; _reelFlagB = false;
+            _reelTickCount = 0;
+            ReelSetup();
+            if (_localHuman != null)
+            {
+                _camTarget = _localHuman.Pos;
+                _camLook = Vec2.Zero;
+                SnapCamera();
+            }
+        }
+
+        private void ReelSetup()
+        {
+            if (_sim == null || _localHuman == null) return;
+            Cat h = _localHuman;
+            switch (_reelName)
+            {
+                case "opening":
+                    PromoPlaceAi(h.Pos + new Vec2(1.4f, 0f), 6, 2.0f, 0.3f, 2.0f);
+                    break;
+                case "origin_life":
+                    PromoPlaceAi(h.Pos + new Vec2(0f, -0.4f), 12, 2.6f, 0.2f, 1.6f);
+                    break;
+                case "origin_fun":
+                    _sim.DebugButtonOutcome = 0;
+                    _sim.DebugSpawnProp(PropType.MysteryButton, h.Pos + new Vec2(1.15f, 0f));
+                    PromoPlaceAi(h.Pos + new Vec2(1.4f, 0f), 8, 2.8f, 0.3f, 4f);
+                    break;
+                case "rules_prep":
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 0f), 8, 2.5f, 0.3f, 3f);
+                    break;
+                case "groom":
+                    PromoPlaceAi(h.Pos + new Vec2(2.2f, 0f), 5, 2.2f, 0.4f, 4f);
+                    break;
+                case "nap":
+                    _sim.DebugForceRule(RuleType.Nap);
+                    PromoPlaceAi(h.Pos + new Vec2(2.2f, 0f), 5, 2.2f, 0.4f, 4f);
+                    break;
+                case "cloak":
+                    _sim.DebugGiveCarried(0, PropType.InvisibilityCloak);
+                    PromoPlaceAi(h.Pos + new Vec2(6f, 0f), 5, 2.0f, 0.3f, 3f);
+                    break;
+                case "act_banana":
+                    _sim.DebugGiveCarried(0, PropType.BananaPeel);
+                    PromoPlaceAi(h.Pos + new Vec2(-4f, 1.5f), 3, 1.8f, 0.2f, 4f);
+                    break;
+                case "act_train":
+                    _sim.DebugTriggerTrain(0);
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 2.6f), 5, 1.8f, 0.1f, 6f);
+                    break;
+                case "act_rat":
+                {
+                    Critter cr = _sim.DebugSpawnGiantRat(h.Pos + new Vec2(4.5f, 0f));
+                    PromoPlaceAi(h.Pos + new Vec2(-4f, 1f), 3, 2.0f, 0.3f, 4f);
+                    break;
+                }
+                case "act_meteor":
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 0f), 8, 2.6f, 0.2f, 5f);
+                    break;
+                case "act_fish":
+                    _sim.DebugTriggerFishFeast(h.Pos.X);
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 0f), 6, 2.5f, 0.3f, 5f);
+                    break;
+                case "act_hole":
+                {
+                    Prop bh = _sim.DebugSpawnProp(PropType.BlackHole, h.Pos + new Vec2(1.15f, 0f));
+                    PromoPlaceAi(bh.Pos, 9, 5.0f, 0.2f, 8f);
+                    break;
+                }
+                case "ev_train":
+                    _sim.DebugTriggerTrain(0);
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 2.8f), 8, 2.2f, 0.1f, 6f);
+                    break;
+                case "ev_rat":
+                    _sim.DebugSpawnGiantRat(h.Pos + new Vec2(4.2f, 0f));
+                    PromoPlaceAi(h.Pos + new Vec2(-5f, 0f), 5, 2.2f, 0.3f, 4f);
+                    break;
+                case "ev_tornado":
+                    _sim.DebugTriggerTornado(h.Pos + new Vec2(3.2f, 0f));
+                    PromoPlaceAi(h.Pos + new Vec2(4.5f, 0f), 8, 2.5f, 0.3f, 6f);
+                    break;
+                case "ev_meteor":
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 0f), 10, 3.0f, 0.2f, 5f);
+                    break;
+                case "ev_fish":
+                    _sim.DebugTriggerFishFeast(h.Pos.X);
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 0f), 7, 2.5f, 0.3f, 5f);
+                    break;
+                case "water":
+                    _sim.DebugGiveCarried(0, PropType.WaterGun);
+                    PromoPlaceAi(h.Pos + new Vec2(3.4f, 0f), 3, 1.1f, 0.3f, 8f);
+                    break;
+                case "radar":
+                    _sim.DebugGiveCarried(0, PropType.Radar);
+                    for (int i = 0; i < _sim.Cats.Count; i++)
+                    {
+                        Cat oc = _sim.Cats[i];
+                        if (!oc.IsHuman || oc.Id == h.Id) continue;
+                        if (oc.PlayerSlot >= 0) _sim.DebugTeleportHuman(oc.PlayerSlot, h.Pos + new Vec2(8f, 0f));
+                    }
+                    PromoPlaceAi(h.Pos + new Vec2(4f, 0f), 5, 2.5f, 0.2f, 5f);
+                    break;
+                case "skate":
+                    _sim.DebugGiveCarried(0, PropType.Skateboard);
+                    PromoPlaceAi(h.Pos + new Vec2(7f, 2.5f), 2, 1.5f, 0.2f, 8f);
+                    break;
+                case "cloth":
+                    _sim.DebugGiveCarried(0, PropType.ClothStrip);
+                    PromoPlaceAi(h.Pos + new Vec2(2.5f, 0f), 1, 0.2f, 0f, 8f);
+                    for (int i = 0; i < _sim.Cats.Count; i++)
+                    {
+                        Cat oc = _sim.Cats[i];
+                        if (oc.IsHuman) continue;
+                        oc.AiIdleTimer = 9999f;
+                        oc.AttackCooldown = 9999f;
+                    }
+                    break;
+                case "glue":
+                    _sim.DebugSpawnProp(PropType.CardboardBox, h.Pos + new Vec2(2.3f, 0f));
+                    _sim.DebugGiveCarried(0, PropType.BouncyGlue);
+                    break;
+                case "balloon":
+                    _sim.DebugGiveCarried(0, PropType.Balloon);
+                    PromoPlaceAi(h.Pos + new Vec2(-5f, 0f), 3, 2.0f, 0.2f, 5f);
+                    break;
+                case "fire":
+                    _sim.DebugGiveCarried(0, PropType.Firecracker);
+                    PromoPlaceAi(h.Pos + new Vec2(4.2f, 0f), 3, 1.1f, 0.2f, 8f);
+                    break;
+                case "skill_stress":
+                    _sim.DebugSetHumanSkill(0, SkillType.StegoMode);
+                    PromoPlaceAi(h.Pos + new Vec2(2.8f, 0f), 4, 2.0f, 0.2f, 5f);
+                    break;
+                case "outro":
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 0f), 10, 2.2f, 0.2f, 1.2f);
+                    break;
+                case "poster_bg":
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 0f), 9, 2.4f, 0.3f, 1.5f);
+                    break;
+                default:
+                    PromoPlaceAi(h.Pos + new Vec2(0f, 0f), 6, 2.4f, 0.3f, 4f);
+                    break;
+            }
+        }
+
+        private void ReelTick(float t)
+        {
+            if (_sim == null) return;
+            switch (_reelName)
+            {
+                case "origin_fun":
+                    if (t >= 2.7f && !_reelFlagA)
+                    {
+                        _reelFlagA = true;
+                        _sim.DebugGiveCarried(0, PropType.LongKnife);
+                    }
+                    break;
+                case "balloon":
+                    if (t >= 1.15f && !_reelFlagA)
+                    {
+                        _reelFlagA = true;
+                        _sim.DebugDamage(0, 1f);
+                    }
+                    break;
+                case "skill_stress":
+                    if (t >= 1.45f && !_reelFlagA)
+                    {
+                        _reelFlagA = true;
+                        _sim.DebugTriggerReflexForHuman(0, ReflexType.PuffUp);
+                    }
+                    break;
+                case "act_meteor":
+                    if (_localHuman != null)
+                    {
+                        if (t >= 0.06f && _reelTickCount == 0)
+                        {
+                            _reelTickCount = 1;
+                            _sim.DebugTriggerMeteor(_localHuman.Pos + new Vec2(1.1f, 2.0f), 1.8f);
+                        }
+                        else if (t >= 2.1f && _reelTickCount == 1)
+                        {
+                            _reelTickCount = 2;
+                            _sim.DebugTriggerMeteor(_localHuman.Pos + new Vec2(-1.3f, 1.5f), 1.8f);
+                        }
+                    }
+                    break;
+                case "ev_meteor":
+                    if (_localHuman != null)
+                    {
+                        if (t >= 0.06f && _reelTickCount == 0)
+                        {
+                            _reelTickCount = 1;
+                            _sim.DebugTriggerMeteor(_localHuman.Pos + new Vec2(1.2f, 2.1f), 1.7f);
+                        }
+                        else if (t >= 1.85f && _reelTickCount == 1)
+                        {
+                            _reelTickCount = 2;
+                            _sim.DebugTriggerMeteor(_localHuman.Pos + new Vec2(-1.6f, 1.4f), 1.7f);
+                        }
+                        else if (t >= 3.55f && _reelTickCount == 2)
+                        {
+                            _reelTickCount = 3;
+                            _sim.DebugTriggerMeteor(_localHuman.Pos + new Vec2(0.2f, -0.6f), 1.7f);
+                        }
+                    }
+                    break;
+            }
+        }
+
+        private InputCommand ReelCommand(float t)
+        {
+            var cmd = new InputCommand();
+            switch (_reelName)
+            {
+                case "opening":
+                {
+                    float a = t < 2.0f ? 0.5f : 0.15f;
+                    cmd.MoveX = Mathf.Cos(t * 1.1f) * a;
+                    cmd.MoveY = Mathf.Sin(t * 1.1f) * a;
+                    if ((t % 0.7f) < 0.1f) cmd.Attack = true;
+                    if (RPulse(t, 1.9f, 0.1f)) cmd.Hiss = true;
+                    break;
+                }
+                case "origin_life":
+                    cmd.MoveX = Mathf.Cos(t * 0.85f) * 0.25f;
+                    cmd.MoveY = Mathf.Sin(t * 0.85f) * 0.25f;
+                    if (RPulse(t, 0.7f, 0.1f)) cmd.Hiss = true;
+                    if (RPulse(t, 2.1f, 0.12f)) cmd.Yowl = true;
+                    break;
+                case "origin_fun":
+                    if (RPulse(t, 0.32f, 0.08f)) cmd.Interact = true;
+                    if (RPulse(t, 1.5f, 0.1f)) cmd.Hiss = true;
+                    if (t >= 2.8f && t < 5.7f) cmd.Attack = true;
+                    cmd.MoveX = Mathf.Sin(t * 2.1f) * 0.2f;
+                    break;
+                case "rules_prep":
+                    cmd.MoveX = Mathf.Cos(t * 0.9f) * 0.25f;
+                    cmd.MoveY = Mathf.Sin(t * 0.9f) * 0.25f;
+                    break;
+                case "groom":
+                case "nap":
+                    if (RPulse(t, 0.3f, 0.22f)) cmd.Groom = true;
+                    break;
+                case "cloak":
+                    if (RPulse(t, 0.2f, 0.08f)) cmd.Attack = true;
+                    if (t > 0.55f) { cmd.MoveX = -0.55f; cmd.MoveY = Mathf.Sin(t * 2f) * 0.3f; }
+                    break;
+                case "act_banana":
+                    if (RPulse(t, 0.2f, 0.08f)) cmd.Attack = true;
+                    if (t > 1.0f && t < 4.2f) cmd.MoveX = 0.9f;
+                    break;
+                case "act_train":
+                case "ev_train":
+                    cmd.MoveX = t < 2.4f ? -0.3f : 0.2f;
+                    break;
+                case "act_rat":
+                    cmd.MoveX = -0.45f;
+                    cmd.MoveY = Mathf.Sin(t * 2.2f) * 0.55f;
+                    break;
+                case "ev_rat":
+                    cmd.MoveX = -0.55f;
+                    cmd.MoveY = Mathf.Sin(t * 2.0f) * 0.45f;
+                    break;
+                case "act_meteor":
+                case "ev_meteor":
+                case "act_fish":
+                case "ev_fish":
+                    cmd.MoveX = Mathf.Cos(t * 0.9f) * 0.3f;
+                    cmd.MoveY = Mathf.Sin(t * 0.9f) * 0.3f;
+                    break;
+                case "act_hole":
+                    if (RPulse(t, 0.22f, 0.08f)) cmd.Interact = true;
+                    cmd.MoveX = Mathf.Cos(t * 0.8f) * 0.15f;
+                    break;
+                case "water":
+                    if ((t % 0.55f) < 0.09f) cmd.Attack = true;
+                    break;
+                case "radar":
+                    cmd.MoveX = Mathf.Cos(t * 0.8f) * 0.35f;
+                    cmd.MoveY = Mathf.Sin(t * 0.8f) * 0.35f;
+                    break;
+                case "skate":
+                    if (RPulse(t, 0.22f, 0.08f)) cmd.Attack = true;
+                    if (t > 0.36f) { cmd.MoveX = 0.85f; cmd.MoveY = Mathf.Sin(t * 1.8f) * 0.25f; }
+                    break;
+                case "cloth":
+                    if (RPulse(t, 0.22f, 0.08f)) cmd.Attack = true;
+                    if (t > 0.9f && t < 1.9f) cmd.MoveX = 0.35f;
+                    break;
+                case "glue":
+                    if (RPulse(t, 0.22f, 0.08f)) cmd.Attack = true;
+                    if (t > 0.72f && t < 1.5f) cmd.MoveX = 0.75f;
+                    if (RPulse(t, 1.62f, 0.08f)) cmd.Interact = true;
+                    break;
+                case "balloon":
+                    if (RPulse(t, 0.2f, 0.08f)) cmd.Attack = true;
+                    if (t > 0.5f) { cmd.MoveX = Mathf.Cos(t * 1.5f) * 0.25f; cmd.MoveY = Mathf.Sin(t * 1.5f) * 0.25f; }
+                    break;
+                case "fire":
+                    if (RPulse(t, 0.2f, 0.08f)) cmd.Attack = true;
+                    if (RPulse(t, 0.8f, 0.08f)) cmd.Attack = true;
+                    break;
+                case "ev_tornado":
+                    cmd.MoveX = -0.3f;
+                    break;
+                case "skill_stress":
+                    if (RPulse(t, 0.15f, 0.08f)) cmd.Skill = true;
+                    if (t > 0.6f) { cmd.MoveX = Mathf.Cos(t * 1.4f) * 0.3f; cmd.MoveY = Mathf.Sin(t * 1.4f) * 0.3f; }
+                    break;
+                case "outro":
+                case "poster_bg":
+                    cmd.MoveX = Mathf.Cos(t * 1.0f) * 0.35f;
+                    cmd.MoveY = Mathf.Sin(t * 1.0f) * 0.35f;
+                    if ((t % 0.65f) < 0.09f) cmd.Attack = true;
+                    if (RPulse(t, 0.6f, 0.1f)) cmd.Yowl = true;
+                    if (RPulse(t, 1.9f, 0.1f)) cmd.Hiss = true;
+                    break;
+                default:
+                    cmd.MoveX = Mathf.Cos(t * 0.8f) * 0.25f;
+                    cmd.MoveY = Mathf.Sin(t * 0.8f) * 0.25f;
+                    break;
+            }
+            return cmd;
+        }
+
+        private void ApplyDemoSetup()
+        {
+            if (string.IsNullOrEmpty(_demoKind) || _sim == null || _localHuman == null) return;
+            Cat h = _localHuman;
+            h.Facing = Mathf.PI * 0.5f;
+            for (int i = 0; i < _sim.Cats.Count; i++)
+            {
+                Cat oc = _sim.Cats[i];
+                if (oc.IsHuman) continue;
+                oc.Pos = new Vec2(40f, -23.5f);
+                oc.Vel = Vec2.Zero;
+                oc.AiIdleTimer = 99999f;
+                oc.AiAttackHold = 99999f;
+                oc.AttackCooldown = 99999f;
+            }
+            switch (_demoKind)
+            {
+                case "cloak": h.InvisTimer = 30f; break;
+                case "cloth": h.ClothTimer = 30f; h.ClothGroomTimer = 30f; break;
+                case "balloon": h.BalloonShield = true; break;
+                case "glow": h.GlowTimer = 30f; break;
+                case "skate": _sim.DebugGiveCarried(0, PropType.Skateboard); _sim.DebugUseCarried(0); break;
+                case "air":
+                    h.AirStart = h.Pos;
+                    h.AirEnd = h.Pos + new Vec2(Mathf.Cos(h.Facing), Mathf.Sin(h.Facing)) * _cfg.TrampolineAirDistance;
+                    h.AirDuration = _cfg.TrampolineAirTime;
+                    h.AirTimer = _cfg.TrampolineAirTime;
+                    h.State = CatState.Airborne;
+                    break;
+                case "water": _sim.DebugGiveCarried(0, PropType.WaterGun); break;
+                case "banana": _sim.DebugGiveCarried(0, PropType.BananaPeel); break;
+                case "fire":
+                    _sim.DebugGiveCarried(0, PropType.Firecracker);
+                    break;
+                case "knife": _sim.DebugGiveCarried(0, PropType.LongKnife); break;
+                case "radar": _sim.DebugGiveCarried(0, PropType.Radar); break;
+                case "throw": _sim.DebugGiveCarried(0, PropType.ClothStrip); break;
+            }
+            _localHuman = _sim.FindHuman(0);
+        }
+
         private static string TimeOfDayName(TimeOfDay t)
         {
             switch (t)
             {
                 case TimeOfDay.Dusk: return "黄昏";
                 case TimeOfDay.Night: return "夜晚";
-                case TimeOfDay.Midnight: return "深夜夜视";
+                case TimeOfDay.Midnight: return "深夜最黑";
+                case TimeOfDay.Dawn: return "黎明";
                 default: return "白天";
             }
         }

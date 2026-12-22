@@ -45,12 +45,31 @@ namespace LaoWu.Core
         public const int ItemButton = 17;
         public const int ItemFirecracker = 18;
         public const int ItemShockBox = 19;
-        public const int ItemCount = 20;
+        public const int ItemPortal = 20;
+        public const int ItemTrampoline = 21;
+        public const int ItemCannon = 22;
+        public const int ItemBlackHole = 23;
+        public const int ItemRainCloud = 24;
+        public const int ItemGiantFan = 25;
+        public const int ItemCatnipBomb = 26;
+        public const int ItemYarnBall = 27;
+        public const int ItemUfo = 28;
+        public const int ItemCloak = 29;
+        public const int ItemBanana = 30;
+        public const int ItemCloth = 31;
+        public const int ItemGlue = 32;
+        public const int ItemKnife = 33;
+        public const int ItemRadar = 34;
+        public const int ItemSkateboard = 35;
+        public const int ItemBottle = 36;
+        public const int ItemCount = 37;
 
         public static readonly string[] ItemNames =
         {
             "钻纸箱", "鱼摊", "磨爪子", "铃铛", "小鱼干", "猫薄荷", "猫碗", "自动售货机", "纸袋", "路灯", "翻垃圾桶", "长椅打盹", "爬树",
-            "火箭", "飞盘", "水枪", "气球", "神秘按钮", "鞭炮箱", "电箱"
+            "火箭", "飞盘", "水枪", "气球", "神秘按钮", "鞭炮箱", "电箱",
+            "传送门", "蹦床", "大炮", "黑洞", "雷雨云", "大风扇", "猫薄荷炸弹", "毛线球", "飞碟",
+            "隐身衣", "香蕉皮", "布条", "弹力胶", "长刀", "雷达", "滑板", "玻璃瓶"
         };
 
         public static int ItemBit(PropType type)
@@ -77,15 +96,47 @@ namespace LaoWu.Core
                 case PropType.MysteryButton: return ItemButton;
                 case PropType.Firecracker: return ItemFirecracker;
                 case PropType.ShockBox: return ItemShockBox;
+                case PropType.Portal: return ItemPortal;
+                case PropType.Trampoline: return ItemTrampoline;
+                case PropType.Cannon: return ItemCannon;
+                case PropType.BlackHole: return ItemBlackHole;
+                case PropType.RainCloud: return ItemRainCloud;
+                case PropType.GiantFan: return ItemGiantFan;
+                case PropType.CatnipBomb: return ItemCatnipBomb;
+                case PropType.YarnBall: return ItemYarnBall;
+                case PropType.Ufo: return ItemUfo;
+                case PropType.InvisibilityCloak: return ItemCloak;
+                case PropType.BananaPeel: return ItemBanana;
+                case PropType.ClothStrip: return ItemCloth;
+                case PropType.BouncyGlue: return ItemGlue;
+                case PropType.LongKnife: return ItemKnife;
+                case PropType.Radar: return ItemRadar;
+                case PropType.Skateboard: return ItemSkateboard;
+                case PropType.GlassBottle: return ItemBottle;
                 default: return -1;
             }
         }
 
-        public static int CountBits(int mask, int bits)
+        public static int CountBits(ulong mask, int bits)
         {
             int n = 0;
-            for (int i = 0; i < bits; i++) if ((mask & (1 << i)) != 0) n++;
+            for (int i = 0; i < bits && i < 64; i++) if ((mask & (1UL << i)) != 0) n++;
             return n;
+        }
+
+        /// <summary>Radar helper: distance to the nearest OTHER living human (AI ignored); -1 if none.</summary>
+        public static float NearestOtherHumanDistance(IMatchView view, Cat self)
+        {
+            if (view == null || self == null) return -1f;
+            float best = -1f;
+            for (int i = 0; i < view.Cats.Count; i++)
+            {
+                Cat c = view.Cats[i];
+                if (c == self || c.Dead || c.Kind != CatKind.Human) continue;
+                float d = Vec2.Distance(self.Pos, c.Pos);
+                if (best < 0f || d < best) best = d;
+            }
+            return best;
         }
     }
 
@@ -116,6 +167,23 @@ namespace LaoWu.Core
                 case PropType.MysteryButton: return 17;
                 case PropType.Firecracker: return 18;
                 case PropType.ShockBox: return 19;
+                case PropType.Portal: return 20;
+                case PropType.Trampoline: return 21;
+                case PropType.Cannon: return 22;
+                case PropType.BlackHole: return 23;
+                case PropType.RainCloud: return 24;
+                case PropType.GiantFan: return 25;
+                case PropType.CatnipBomb: return 26;
+                case PropType.YarnBall: return 27;
+                case PropType.Ufo: return 28;
+                case PropType.InvisibilityCloak: return 29;
+                case PropType.BananaPeel: return 30;
+                case PropType.ClothStrip: return 31;
+                case PropType.BouncyGlue: return 32;
+                case PropType.LongKnife: return 33;
+                case PropType.Radar: return 34;
+                case PropType.Skateboard: return 35;
+                case PropType.GlassBottle: return 36;
                 default: return 99;
             }
         }
